@@ -1,0 +1,72 @@
+services:
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: cacheiq_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cacheiq
+      POSTGRES_USER: cacheiq
+      POSTGRES_PASSWORD: cacheiq
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cacheiq"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: cacheiq_redis
+    restart: unless-stopped
+    # allkeys-lru: evict least-recently-used keys when memory full
+    # (safe for cache; BullMQ jobs use noeviction — split Redis if needed in prod)
+    command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cacheiq_app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://cacheiq:cacheiq@postgres:5432/cacheiq
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    container_name: cacheiq_worker
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://cacheiq:cacheiq@postgres:5432/cacheiq
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
