@@ -1,0 +1,49 @@
+// src/server.js
+// Express entry point.
+
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+
+import chatRouter from './routes/chat.js';
+
+const app = express();
+const PORT = process.env.PORT ?? 3000;
+
+// ── Middleware ────────────────────────────────
+app.use(cors());
+app.use(express.json({ limit: '10mb' }));
+
+// ── Health check ──────────────────────────────
+app.get('/health', (_req, res) => res.json({ status: 'ok', ts: new Date().toISOString() }));
+
+// ── Routes ────────────────────────────────────
+// Phase 1: plain chat
+app.use('/api/chat', chatRouter);
+
+// Phase 3+: document ingestion
+// app.use('/api/documents', documentsRouter);
+
+// Phase 4+: metrics
+// app.use('/api/metrics', metricsRouter);
+
+// Phase 6+: admin
+// app.use('/admin', adminRouter);
+
+// ── 404 handler ───────────────────────────────
+app.use((_req, res) => res.status(404).json({ error: 'Not found.' }));
+
+// ── Error handler ─────────────────────────────
+app.use((err, _req, res, _next) => {
+  console.error('[server] Unhandled error:', err.message);
+  res.status(500).json({ error: 'Internal server error.' });
+});
+
+// ── Start ─────────────────────────────────────
+app.listen(PORT, () => {
+  console.log(`[server] CacheIQ running on http://localhost:${PORT}`);
+  console.log(`[server] Health: http://localhost:${PORT}/health`);
+});
+
+export default app;
+
