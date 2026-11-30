@@ -1,0 +1,33 @@
+{
+  "name": "cacheiq",
+  "version": "1.0.0",
+  "description": "Intelligent RAG pipeline with semantic caching — production-grade LLM infrastructure layer",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "worker": "node workers/worker.js",
+    "worker:dev": "nodemon workers/worker.js"
+  },
+  "dependencies": {
+    "@bull-board/api": "^6.6.4",
+    "@bull-board/express": "^6.6.4",
+    "@langchain/community": "^0.3.26",
+    "@langchain/core": "^0.3.44",
+    "@langchain/openai": "^0.3.17",
+    "@langchain/textsplitters": "^0.1.0",
+    "bullmq": "^5.52.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "ioredis": "^5.6.0",
+    "pdf-parse": "^1.1.1",
+    "pg": "^8.13.3",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}
+
