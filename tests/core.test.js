@@ -7,7 +7,9 @@ import { createRateLimiter } from '../src/middleware/rateLimiter.js';
 import { DEFAULT_LLM_MODEL } from '../src/config/constants.js';
 import {
   acquireLock,
+  bumpKbVersion,
   getExactMatch,
+  getKbVersion,
   releaseLock,
   setExactMatch,
   waitForCacheOrLock,
@@ -165,5 +167,25 @@ test('acquireLock fails open and getExactMatch bypasses when Redis is unavailabl
   };
   assert.deepEqual(await acquireLock('ns', 'qhash', 30, broken), { acquired: true, token: null });
   assert.equal(await getExactMatch('ns', 'qhash', broken), null);
+});
+
+test('kbVersion defaults to 1 and increments from 1 -> 2 -> 3 on bump', async () => {
+  const kv = new Map();
+  const mockVersionRedis = {
+    async get(k) { return kv.get(k) ?? null; },
+    pipeline() {
+      const ops = [];
+      return {
+        set(k, v, mode) { ops.push(() => { if (mode !== 'NX' || !kv.has(k)) kv.set(k, v); return [null, 'OK']; }); return this; },
+        incr(k) { ops.push(() => { const next = (parseInt(kv.get(k) ?? '0', 10) || 0) + 1; kv.set(k, String(next)); return [null, next]; }); return this; },
+        async exec() { return ops.map((fn) => fn()); },
+      };
+    },
+  };
+
+  assert.equal(await getKbVersion('docs', mockVersionRedis), 1);
+  assert.equal(await bumpKbVersion('docs', mockVersionRedis), 2);
+  assert.equal(await getKbVersion('docs', mockVersionRedis), 2);
+  assert.equal(await bumpKbVersion('docs', mockVersionRedis), 3);
 });
 

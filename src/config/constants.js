@@ -13,6 +13,7 @@ export const REDIS_CACHE_PREFIX = 'cacheiq:cache';       // exact-match cache
 export const REDIS_METRICS_PREFIX = 'cacheiq:metrics';   // hit/miss counters
 export const REDIS_LOCK_PREFIX = 'cacheiq:lock';         // stampede protection
 export const REDIS_RATE_LIMIT_PREFIX = 'cacheiq:ratelimit'; // sliding window rate limit
+export const REDIS_KB_VERSION_PREFIX = 'cacheiq:kb_version'; // namespace knowledge-base version
 
 // Rate limiting
 export const RATE_LIMIT_MAX_REQUESTS = 60;

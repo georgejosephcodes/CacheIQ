@@ -6,7 +6,7 @@
 import { Router } from 'express';
 import { validate, batchImportSchema, invalidateSchema } from '../middleware/requestValidator.js';
 import { batchEmbedQueue } from '../queues/embeddingQueue.js';
-import { deleteNamespaceCache } from '../services/redisCache.js';
+import { deleteNamespaceCache, bumpKbVersion } from '../services/redisCache.js';
 import { deleteCacheByNamespace } from '../services/vectorStore.js';
 
 const router = Router();
@@ -32,6 +32,7 @@ router.put('/invalidate', validate(invalidateSchema), async (req, res) => {
   const { namespace } = req.body;
 
   try {
+    await bumpKbVersion(namespace);
     const [, deletedEntries] = await Promise.all([
       deleteNamespaceCache(namespace),
       deleteCacheByNamespace(namespace),

@@ -8,7 +8,7 @@ import { createRedisConnection } from '../config/redis.js';
 import { QUEUE_NAMES } from '../queues/embeddingQueue.js';
 import { embedBatch } from '../services/embeddings.js';
 import { insertChunks, documentExists } from '../services/documentStore.js';
-import { deleteNamespaceCache } from '../services/redisCache.js';
+import { deleteNamespaceCache, bumpKbVersion } from '../services/redisCache.js';
 import { deleteCacheByNamespace } from '../services/vectorStore.js';
 
 const workerConnection = createRedisConnection();
@@ -44,10 +44,11 @@ export const documentWorker = new Worker(
       metadata,
     });
 
-    // Invalidate stale cached responses for this namespace
+    // Bump kb_version so older cached answers are skipped immediately, then purge stale rows
+    const nextVersion = await bumpKbVersion(namespace);
     await Promise.all([
       deleteNamespaceCache(namespace),
-      deleteCacheByNamespace(namespace),
+      deleteCacheByNamespace(namespace, nextVersion),
     ]);
 
     return { documentId, namespace, insertedCount, status: 'ingested' };
@@ -77,9 +78,10 @@ export const invalidateWorker = new Worker(
   async (job) => {
     const { namespace } = job.data;
 
+    const nextVersion = await bumpKbVersion(namespace);
     const [, deletedRows] = await Promise.all([
       deleteNamespaceCache(namespace),
-      deleteCacheByNamespace(namespace),
+      deleteCacheByNamespace(namespace, nextVersion),
     ]);
 
     return { namespace, deletedRows };

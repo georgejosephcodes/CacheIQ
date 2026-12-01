@@ -12,7 +12,12 @@
 // only nukes its own keys.
 
 import { randomUUID } from 'crypto';
-import { REDIS_CACHE_PREFIX, REDIS_LOCK_PREFIX, CACHE_TTL_SECONDS } from '../config/constants.js';
+import {
+  REDIS_CACHE_PREFIX,
+  REDIS_LOCK_PREFIX,
+  REDIS_KB_VERSION_PREFIX,
+  CACHE_TTL_SECONDS,
+} from '../config/constants.js';
 
 const LOCK_TTL_SECONDS = 30;
 const LOCK_POLL_INTERVAL_MS = 100;
@@ -53,6 +58,33 @@ function buildKey(namespace, hash) {
 
 function buildLockKey(namespace, hash) {
   return `${REDIS_LOCK_PREFIX}:${namespace}:${hash}`;
+}
+
+function buildVersionKey(namespace) {
+  return `${REDIS_KB_VERSION_PREFIX}:${namespace}`;
+}
+
+/**
+ * Get the current knowledge-base version for a namespace (defaults to 1).
+ * Returns `null` if Redis is unavailable so callers can skip version filtering gracefully.
+ */
+export function getKbVersion(namespace, client = null) {
+  return withRedis(client, 'getKbVersion', null, async (redis) => {
+    const raw = await redis.get(buildVersionKey(namespace));
+    return raw ? parseInt(raw, 10) || 1 : 1;
+  });
+}
+
+/**
+ * Atomically increment the namespace knowledge-base version (starting baseline at 1 → 2).
+ * Invalidates older cached answers whenever documents are added, updated, or deleted.
+ */
+export function bumpKbVersion(namespace, client = null) {
+  const key = buildVersionKey(namespace);
+  return withRedis(client, 'bumpKbVersion', null, async (redis) => {
+    const results = await redis.pipeline().set(key, '1', 'NX').incr(key).exec();
+    return results?.[1]?.[1] ?? null;
+  });
 }
 
 /**

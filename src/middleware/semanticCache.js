@@ -17,6 +17,7 @@ import {
   acquireLock,
   releaseLock,
   waitForCacheOrLock,
+  getKbVersion,
 } from '../services/redisCache.js';
 import { embedText } from '../services/embeddings.js';
 import { searchSimilar, insertCacheEntry } from '../services/vectorStore.js';
@@ -78,19 +79,21 @@ export async function semanticCache(req, res, next) {
     return next();
   }
 
-  // Include model in exact-match hash so different models don't collide
+  // Include model in exact-match hash; scope Redis keys by kbVersion for O(1) stale-cache invalidation
   const queryHash = hashQuery(`${model}:${userQuery}`);
+  const kbVersion = await getKbVersion(namespace);
+  const cacheKeyHash = `v${kbVersion ?? 1}:${queryHash}`;
 
   // ── Layer 1: Redis Exact-Match (BEFORE embedding) ──────────────────────
-  const exactHit = await getExactMatch(namespace, queryHash);
+  const exactHit = await getExactMatch(namespace, cacheKeyHash);
   if (exactHit !== null) {
     return sendExactHit(res, namespace, exactHit, startTime);
   }
 
   // ── Cache Stampede Protection: single-flight distributed lock ──────────
-  const { acquired, token: lockToken } = await acquireLock(namespace, queryHash);
+  const { acquired, token: lockToken } = await acquireLock(namespace, cacheKeyHash);
   if (!acquired) {
-    const waitedHit = await waitForCacheOrLock(namespace, queryHash);
+    const waitedHit = await waitForCacheOrLock(namespace, cacheKeyHash);
     if (waitedHit !== null) {
       return sendExactHit(res, namespace, waitedHit, startTime);
     }
@@ -101,14 +104,14 @@ export async function semanticCache(req, res, next) {
   const releaseOnce = () => {
     if (lockToken && !lockReleased) {
       lockReleased = true;
-      return releaseLock(namespace, queryHash, lockToken);
+      return releaseLock(namespace, cacheKeyHash, lockToken);
     }
     return undefined;
   };
 
   if (lockToken) {
     // Re-check once in case the previous lock holder populated Redis right before releasing
-    const postLockHit = await getExactMatch(namespace, queryHash);
+    const postLockHit = await getExactMatch(namespace, cacheKeyHash);
     if (postLockHit !== null) {
       await releaseOnce();
       return sendExactHit(res, namespace, postLockHit, startTime);
@@ -122,7 +125,10 @@ export async function semanticCache(req, res, next) {
   let embedding = null;
   try {
     embedding = await embedText(userQuery);
-    const semanticHit = await searchSimilar(embedding, namespace, SIMILARITY_THRESHOLD, { model });
+    const semanticHit = await searchSimilar(embedding, namespace, SIMILARITY_THRESHOLD, {
+      model,
+      kbVersion,
+    });
 
     if (semanticHit) {
       const latencyMs = Date.now() - startTime;
@@ -132,7 +138,7 @@ export async function semanticCache(req, res, next) {
       recordTokensSaved(semanticHit.tokensUsed ?? 0).catch(() => {});
 
       // Backfill Redis before releasing lock so waiting followers hit Layer 1 immediately
-      await setExactMatch(namespace, queryHash, semanticHit.response).catch(() => {});
+      await setExactMatch(namespace, cacheKeyHash, semanticHit.response).catch(() => {});
       await releaseOnce();
 
       res.set({
@@ -182,7 +188,7 @@ export async function semanticCache(req, res, next) {
 
       incrementMiss(latencyMs, tokensUsed).catch(() => {});
 
-      const cacheWrites = [setExactMatch(namespace, queryHash, responseText)];
+      const cacheWrites = [setExactMatch(namespace, cacheKeyHash, responseText)];
       if (embedding) {
         cacheWrites.push(
           insertCacheEntry({
@@ -192,6 +198,7 @@ export async function semanticCache(req, res, next) {
             embedding,
             response: responseText,
             model,
+            kbVersion: kbVersion ?? 1,
             tokensUsed,
           })
         );

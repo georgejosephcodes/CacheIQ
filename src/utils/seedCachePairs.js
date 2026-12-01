@@ -4,7 +4,7 @@
 
 import { hashQuery } from './hashQuery.js';
 import { embedBatch } from '../services/embeddings.js';
-import { setExactMatch } from '../services/redisCache.js';
+import { setExactMatch, getKbVersion } from '../services/redisCache.js';
 import { insertCacheEntry } from '../services/vectorStore.js';
 import { CACHE_TTL_SECONDS, DEFAULT_LLM_MODEL } from '../config/constants.js';
 
@@ -30,6 +30,7 @@ export async function seedCachePairs({
     (p) => typeof p?.query === 'string' && p.query.trim() && typeof p?.response === 'string' && p.response.trim()
   );
 
+  const kbVersion = (await getKbVersion(namespace)) ?? 1;
   let seeded = 0;
 
   // Process in bounded mini-batches to avoid memory spikes on large imports
@@ -44,7 +45,7 @@ export async function seedCachePairs({
         const queryHash = hashQuery(`${model}:${queryText}`);
 
         await Promise.all([
-          setExactMatch(namespace, queryHash, response, ttlSeconds),
+          setExactMatch(namespace, `v${kbVersion}:${queryHash}`, response, ttlSeconds),
           insertCacheEntry({
             namespace,
             queryText,
@@ -52,6 +53,7 @@ export async function seedCachePairs({
             embedding: embeddings[idx],
             response,
             model,
+            kbVersion,
             ttlSeconds,
           }),
         ]);
