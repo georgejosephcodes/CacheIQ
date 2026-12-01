@@ -3,17 +3,19 @@
 
 import 'dotenv/config';
 import { closeDocumentWorkers } from '../src/workers/documentWorker.js';
+import { closeCacheWarmWorker } from '../src/workers/cacheWarmWorker.js';
+import { closeBatchEmbedWorker } from '../src/workers/batchEmbedWorker.js';
 
 console.log('[worker] CacheIQ worker process started. Listening for BullMQ jobs...');
-
-// Commit 13 workers will be added here:
-// import '../src/workers/cacheWarmWorker.js';
-// import '../src/workers/batchEmbedWorker.js';
 
 async function shutdown(signal) {
   console.log(`[worker] ${signal} received, closing workers gracefully...`);
   try {
-    await closeDocumentWorkers();
+    await Promise.all([
+      closeDocumentWorkers(),
+      closeCacheWarmWorker(),
+      closeBatchEmbedWorker(),
+    ]);
     process.exit(0);
   } catch (err) {
     console.error('[worker] Error during shutdown:', err.message);
