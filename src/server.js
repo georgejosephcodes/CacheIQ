@@ -7,6 +7,7 @@ import cors from 'cors';
 
 import chatRouter from './routes/chat.js';
 import documentsRouter from './routes/documents.js';
+import { bullBoardRouter } from './queues/bullBoard.js';
 
 const app = express();
 const PORT = process.env.PORT ?? 3000;
@@ -24,6 +25,9 @@ app.use('/api/chat', chatRouter);
 
 // Phase 3+: document ingestion
 app.use('/api/documents', documentsRouter);
+
+// Phase 4+: Bull Board admin UI
+app.use('/admin/queues', bullBoardRouter);
 
 // Phase 4+: metrics
 // app.use('/api/metrics', metricsRouter);
