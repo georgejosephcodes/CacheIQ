@@ -5,6 +5,8 @@ import 'dotenv/config';
 import { closeDocumentWorkers } from '../src/workers/documentWorker.js';
 import { closeCacheWarmWorker } from '../src/workers/cacheWarmWorker.js';
 import { closeBatchEmbedWorker } from '../src/workers/batchEmbedWorker.js';
+import pool from '../src/config/db.js';
+import redis from '../src/config/redis.js';
 
 console.log('[worker] CacheIQ worker process started. Listening for BullMQ jobs...');
 
@@ -16,6 +18,8 @@ async function shutdown(signal) {
       closeCacheWarmWorker(),
       closeBatchEmbedWorker(),
     ]);
+    await pool.end();
+    redis.disconnect();
     process.exit(0);
   } catch (err) {
     console.error('[worker] Error during shutdown:', err.message);

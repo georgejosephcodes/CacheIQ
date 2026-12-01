@@ -17,9 +17,15 @@ const router = Router();
  */
 async function extractDocumentText({ content, contentType }) {
   if (contentType === 'application/pdf') {
-    const buffer = Buffer.from(content, 'base64');
-    const parsed = await pdfParse(buffer);
-    return parsed.text;
+    try {
+      const buffer = Buffer.from(content, 'base64');
+      const parsed = await pdfParse(buffer);
+      return parsed.text;
+    } catch (err) {
+      const badPdf = new Error(`Invalid PDF document: ${err.message}`);
+      badPdf.status = 400;
+      throw badPdf;
+    }
   }
   return String(content ?? '');
 }
@@ -53,7 +59,10 @@ router.post('/', validate(documentSchema), async (req, res) => {
     });
   } catch (err) {
     console.error('[documents] Ingestion error:', err.message);
-    return res.status(500).json({ error: 'Document ingestion failed.', detail: err.message });
+    return res.status(err.status ?? 500).json({
+      error: err.status === 400 ? 'Invalid PDF document.' : 'Document ingestion failed.',
+      detail: err.message,
+    });
   }
 });
 

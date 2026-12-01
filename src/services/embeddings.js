@@ -2,7 +2,10 @@
 // Embedding service using @xenova/transformers directly (runs locally, no API key needed).
 // Model: Xenova/all-MiniLM-L6-v2 → 384-dimensional L2-normalized vectors.
 
-import { pipeline } from '@xenova/transformers';
+import { env, pipeline } from '@xenova/transformers';
+
+// Non-root Docker containers cannot write inside /app/node_modules
+env.cacheDir = process.env.TRANSFORMERS_CACHE || '/tmp/transformers-cache';
 
 // Singleton promise — loads once (~22MB), reused across requests even under concurrent cold start.
 let extractorPromise = null;
@@ -26,8 +29,10 @@ export async function embedText(text) {
   return vector;
 }
 
+const EMBED_BATCH_SIZE = 32;
+
 /**
- * Embed multiple strings in one batch → array of 384-dim float arrays.
+ * Embed multiple strings in bounded mini-batches → array of 384-dim float arrays.
  * Used for: document chunk embedding inside BullMQ workers (Phase 4).
  *
  * @param {string[]} texts
@@ -36,7 +41,14 @@ export async function embedText(text) {
 export async function embedBatch(texts) {
   if (!texts || texts.length === 0) return [];
   const extractor = await getExtractor();
-  const output = await extractor(texts, { pooling: 'mean', normalize: true });
-  return output.tolist();
+  const vectors = [];
+  for (let i = 0; i < texts.length; i += EMBED_BATCH_SIZE) {
+    const output = await extractor(texts.slice(i, i + EMBED_BATCH_SIZE), {
+      pooling: 'mean',
+      normalize: true,
+    });
+    vectors.push(...output.tolist());
+  }
+  return vectors;
 }
 

@@ -52,6 +52,12 @@ async function invokeWithRetry(llm, messages, { maxRetries = 2, baseDelayMs = 25
   throw wrapped;
 }
 
+export function extractText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map((p) => (typeof p === 'string' ? p : p?.text ?? '')).join('');
+  return String(content ?? '');
+}
+
 function toLangChainMessage(m) {
   if (m.role === 'system') return new SystemMessage(m.content);
   if (m.role === 'assistant') return new AIMessage(m.content);
@@ -103,7 +109,7 @@ export async function plainCall(messages, model = DEFAULT_LLM_MODEL) {
   const response = await invokeWithRetry(llm, langchainMessages);
 
   return {
-    content: response.content,
+    content: extractText(response.content),
     tokensUsed: response.usage_metadata?.total_tokens ?? 0,
   };
 }
@@ -124,7 +130,7 @@ export async function ragGroundedCall(userQuery, chunks, model = DEFAULT_LLM_MOD
   const response = await invokeWithRetry(llm, messages);
 
   return {
-    content: response.content,
+    content: extractText(response.content),
     tokensUsed: response.usage_metadata?.total_tokens ?? 0,
   };
 }

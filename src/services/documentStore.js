@@ -7,6 +7,8 @@ import { randomUUID } from 'crypto';
 import pool from '../config/db.js';
 import { toPgVector } from './vectorStore.js';
 
+const INSERT_BATCH_SIZE = 500;
+
 /**
  * Batch-insert embedded document chunks into the `documents` table in one transaction.
  *
@@ -32,31 +34,36 @@ export async function insertChunks({
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const chunkMetadata = JSON.stringify({ ...metadata, documentId });
+    let insertedCount = 0;
 
-    // Build parameterized multi-row VALUES clause
-    const values = [];
-    const placeholders = chunks.map((chunk, i) => {
-      const offset = i * 6;
-      const chunkMetadata = JSON.stringify({ ...metadata, documentId });
-      values.push(
-        namespace,
-        chunk.content,
-        toPgVector(chunk.embedding),
-        source,
-        chunk.chunkIndex ?? i,
-        chunkMetadata
+    // Slice below PostgreSQL's 65,535 bind-parameter limit (500 * 6 = 3,000 params/query)
+    for (let start = 0; start < chunks.length; start += INSERT_BATCH_SIZE) {
+      const slice = chunks.slice(start, start + INSERT_BATCH_SIZE);
+      const values = [];
+      const placeholders = slice.map((chunk, i) => {
+        const offset = i * 6;
+        values.push(
+          namespace,
+          chunk.content,
+          toPgVector(chunk.embedding),
+          source,
+          chunk.chunkIndex ?? start + i,
+          chunkMetadata
+        );
+        return `($${offset + 1}, $${offset + 2}, $${offset + 3}::vector, $${offset + 4}, $${offset + 5}, $${offset + 6}::jsonb)`;
+      });
+
+      const result = await client.query(
+        `INSERT INTO documents (namespace, content, embedding, source, chunk_index, metadata)
+         VALUES ${placeholders.join(', ')}`,
+        values
       );
-      return `($${offset + 1}, $${offset + 2}, $${offset + 3}::vector, $${offset + 4}, $${offset + 5}, $${offset + 6}::jsonb)`;
-    });
-
-    const result = await client.query(
-      `INSERT INTO documents (namespace, content, embedding, source, chunk_index, metadata)
-       VALUES ${placeholders.join(', ')}`,
-      values
-    );
+      insertedCount += result.rowCount ?? slice.length;
+    }
 
     await client.query('COMMIT');
-    return { documentId, insertedCount: result.rowCount ?? chunks.length };
+    return { documentId, insertedCount };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -99,19 +106,5 @@ export async function deleteByDocumentId(id) {
     deletedCount: rows.length,
     namespace: rows[0]?.namespace ?? null,
   };
-}
-
-/**
- * Delete all document chunks for an entire namespace.
- *
- * @param {string} namespace
- * @returns {Promise<number>}
- */
-export async function deleteByNamespace(namespace) {
-  const result = await pool.query(
-    `DELETE FROM documents WHERE namespace = $1`,
-    [namespace]
-  );
-  return result.rowCount ?? 0;
 }
 

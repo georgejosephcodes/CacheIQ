@@ -15,7 +15,7 @@ const BATCH_SIZE = 20;
  *
  * @param {object} params
  * @param {string} [params.namespace='default']
- * @param {string} [params.model='gpt-4o-mini']
+ * @param {string} [params.model=DEFAULT_LLM_MODEL]
  * @param {Array<{query: string, response: string}>} params.pairs
  * @param {number} [params.ttlSeconds=CACHE_TTL_SECONDS]
  * @returns {Promise<number>} Count of seeded pairs

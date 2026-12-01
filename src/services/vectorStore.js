@@ -2,7 +2,7 @@
 // Layer 2 of the two-layer cache: semantic similarity via PostgreSQL + pgvector.
 //
 // Operates on the `cache_entries` table (separate from `documents` RAG table).
-// Uses the cosine distance operator `<=>` backed by an IVFFlat index.
+// Uses the cosine distance operator `<=>` backed by an HNSW index.
 // Note: cosine similarity = 1 - cosine distance.
 
 import pool from '../config/db.js';
@@ -88,7 +88,7 @@ export async function searchSimilar(
  * @param {string} entry.queryHash
  * @param {number[]|Float32Array} entry.embedding
  * @param {string} entry.response
- * @param {string} [entry.model='gpt-4o-mini']
+ * @param {string} [entry.model=DEFAULT_LLM_MODEL]
  * @param {number} [entry.kbVersion=1]
  * @param {number} [entry.tokensUsed=0]
  * @param {number|null} [entry.ttlSeconds=CACHE_TTL_SECONDS]

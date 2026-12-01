@@ -54,3 +54,8 @@ export const allQueues = [
   invalidateNamespaceQueue,
 ];
 
+export async function closeQueues() {
+  await Promise.allSettled(allQueues.map((q) => q.close()));
+  connection.disconnect();
+}
+
