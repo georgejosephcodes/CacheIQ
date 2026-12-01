@@ -9,6 +9,7 @@ import chatRouter from './routes/chat.js';
 import documentsRouter from './routes/documents.js';
 import metricsRouter from './routes/metrics.js';
 import { bullBoardRouter } from './queues/bullBoard.js';
+import { rateLimiter } from './middleware/rateLimiter.js';
 
 const app = express();
 const PORT = process.env.PORT ?? 3000;
@@ -21,6 +22,8 @@ app.use(express.json({ limit: '10mb' }));
 app.get('/health', (_req, res) => res.json({ status: 'ok', ts: new Date().toISOString() }));
 
 // ── Routes ────────────────────────────────────
+app.use('/api', rateLimiter);
+
 // Phase 1: plain chat
 app.use('/api/chat', chatRouter);
 

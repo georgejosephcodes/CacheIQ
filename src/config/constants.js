@@ -8,9 +8,14 @@ export const CHUNK_SIZE_TOKENS = parseInt(process.env.CHUNK_SIZE_TOKENS ?? '500'
 export const CHUNK_OVERLAP_TOKENS = parseInt(process.env.CHUNK_OVERLAP_TOKENS ?? '50', 10);
 
 // Redis key prefixes
-export const REDIS_CACHE_PREFIX = 'cacheiq:cache';    // exact-match cache
-export const REDIS_METRICS_PREFIX = 'cacheiq:metrics'; // hit/miss counters
-export const REDIS_LOCK_PREFIX = 'cacheiq:lock';       // stampede protection
+export const REDIS_CACHE_PREFIX = 'cacheiq:cache';       // exact-match cache
+export const REDIS_METRICS_PREFIX = 'cacheiq:metrics';   // hit/miss counters
+export const REDIS_LOCK_PREFIX = 'cacheiq:lock';         // stampede protection
+export const REDIS_RATE_LIMIT_PREFIX = 'cacheiq:ratelimit'; // sliding window rate limit
+
+// Rate limiting
+export const RATE_LIMIT_MAX_REQUESTS = 60;
+export const RATE_LIMIT_WINDOW_MS = 60_000;
 
 // Cache headers
 export const CACHE_HEADER = 'X-Cache';
