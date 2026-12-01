@@ -1,15 +1,13 @@
 // src/routes/documents.js
-// POST /api/documents  — ingest plain text, markdown, or base64 PDF into the RAG KB
-// DELETE /api/documents/:id — delete document chunks and purge stale namespace cache
+// POST /api/documents      — parse + chunk doc, then enqueue async BullMQ `embed-document` job
+// DELETE /api/documents/:id — delete doc chunks + enqueue async `invalidate-namespace` job
 
 import { Router } from 'express';
 import { randomUUID } from 'crypto';
 import pdfParse from 'pdf-parse';
 import { chunkText } from '../services/chunker.js';
-import { embedBatch } from '../services/embeddings.js';
-import { insertChunks, deleteByDocumentId } from '../services/documentStore.js';
-import { deleteNamespaceCache } from '../services/redisCache.js';
-import { deleteCacheByNamespace } from '../services/vectorStore.js';
+import { deleteByDocumentId } from '../services/documentStore.js';
+import { embedDocumentQueue, invalidateNamespaceQueue } from '../queues/embeddingQueue.js';
 
 const router = Router();
 
@@ -23,16 +21,6 @@ async function extractDocumentText({ content, contentType }) {
     return parsed.text;
   }
   return String(content ?? '');
-}
-
-/**
- * Invalidate both cache layers for a namespace after knowledge-base changes.
- */
-async function invalidateNamespace(namespace) {
-  await Promise.all([
-    deleteNamespaceCache(namespace),
-    deleteCacheByNamespace(namespace),
-  ]);
 }
 
 router.post('/', async (req, res) => {
@@ -57,30 +45,20 @@ router.post('/', async (req, res) => {
     }
 
     const documentId = randomUUID();
-    const embeddings = await embedBatch(chunks.map((c) => c.content));
 
-    const embeddedChunks = chunks.map((chunk, i) => ({
-      ...chunk,
-      embedding: embeddings[i],
-    }));
+    // Non-blocking: offload CPU-heavy embedding + DB insert to BullMQ worker pool
+    await embedDocumentQueue.add(
+      'embed-document',
+      { documentId, namespace, source, chunks, metadata },
+      { jobId: documentId }
+    );
 
-    await insertChunks({
-      documentId,
-      namespace,
-      source,
-      chunks: embeddedChunks,
-      metadata,
-    });
-
-    // Purge stale cached answers for this namespace so new knowledge takes effect
-    await invalidateNamespace(namespace);
-
-    return res.status(201).json({
+    return res.status(202).json({
       documentId,
       namespace,
       source,
       chunkCount: chunks.length,
-      status: 'ingested',
+      status: 'ingestion_queued',
     });
   } catch (err) {
     console.error('[documents] Ingestion error:', err.message);
@@ -99,7 +77,7 @@ router.delete('/:id', async (req, res) => {
     }
 
     if (namespace) {
-      await invalidateNamespace(namespace);
+      await invalidateNamespaceQueue.add('invalidate-namespace', { namespace });
     }
 
     return res.json({

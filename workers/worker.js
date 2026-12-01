@@ -1,19 +1,26 @@
 // workers/worker.js
 // BullMQ worker process — runs in a separate container from the API server.
-// Phase 4: workers are wired in here one by one.
 
 import 'dotenv/config';
+import { closeDocumentWorkers } from '../src/workers/documentWorker.js';
 
-console.log('[worker] CacheIQ worker process started. Waiting for jobs...');
+console.log('[worker] CacheIQ worker process started. Listening for BullMQ jobs...');
 
-// Phase 4 imports go here:
-// import '../src/workers/documentWorker.js';
+// Commit 13 workers will be added here:
 // import '../src/workers/cacheWarmWorker.js';
 // import '../src/workers/batchEmbedWorker.js';
 
-// Keep the process alive
-process.on('SIGTERM', () => {
-  console.log('[worker] SIGTERM received, shutting down gracefully...');
-  process.exit(0);
-});
+async function shutdown(signal) {
+  console.log(`[worker] ${signal} received, closing workers gracefully...`);
+  try {
+    await closeDocumentWorkers();
+    process.exit(0);
+  } catch (err) {
+    console.error('[worker] Error during shutdown:', err.message);
+    process.exit(1);
+  }
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
