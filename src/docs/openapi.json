@@ -260,6 +260,98 @@
           "429": { "$ref": "#/components/responses/RateLimitError" }
         }
       }
+    },
+    "/admin/batch-import": {
+      "post": {
+        "summary": "Bulk-seed cache with Q&A pairs via BullMQ",
+        "tags": ["Admin"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["pairs"],
+                "properties": {
+                  "namespace": { "$ref": "#/components/schemas/Namespace" },
+                  "model": { "type": "string", "default": "gpt-4o-mini" },
+                  "pairs": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 5000,
+                    "items": {
+                      "type": "object",
+                      "required": ["query", "response"],
+                      "properties": {
+                        "query": { "type": "string", "minLength": 1 },
+                        "response": { "type": "string", "minLength": 1 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Batch import job queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jobId": { "type": "string" },
+                    "namespace": { "type": "string" },
+                    "pairCount": { "type": "integer" },
+                    "status": { "type": "string", "example": "batch_import_queued" }
+                  }
+                }
+              }
+            }
+          },
+          "422": { "$ref": "#/components/responses/ValidationError" },
+          "429": { "$ref": "#/components/responses/RateLimitError" }
+        }
+      }
+    },
+    "/admin/invalidate": {
+      "put": {
+        "summary": "Purge all Redis and pgvector cache entries for a namespace",
+        "tags": ["Admin"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "namespace": { "$ref": "#/components/schemas/Namespace" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Namespace cache purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "namespace": { "type": "string" },
+                    "deletedEntries": { "type": "integer" },
+                    "status": { "type": "string", "example": "invalidated" }
+                  }
+                }
+              }
+            }
+          },
+          "422": { "$ref": "#/components/responses/ValidationError" },
+          "429": { "$ref": "#/components/responses/RateLimitError" }
+        }
+      }
     }
   },
   "components": {

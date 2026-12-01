@@ -98,7 +98,15 @@ test('rateLimiter fails open when Redis throws', async () => {
 test('openapi.json is valid OpenAPI 3.1 with core endpoints', () => {
   const spec = JSON.parse(readFileSync(new URL('../src/docs/openapi.json', import.meta.url), 'utf8'));
   assert.equal(spec.openapi, '3.1.0');
-  for (const path of ['/health', '/api/chat', '/api/documents', '/api/documents/{id}', '/api/metrics']) {
+  for (const path of [
+    '/health',
+    '/api/chat',
+    '/api/documents',
+    '/api/documents/{id}',
+    '/api/metrics',
+    '/admin/batch-import',
+    '/admin/invalidate',
+  ]) {
     assert.ok(spec.paths[path], `missing path: ${path}`);
   }
 });

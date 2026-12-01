@@ -11,6 +11,7 @@ import metricsRouter from './routes/metrics.js';
 import { bullBoardRouter } from './queues/bullBoard.js';
 import { rateLimiter } from './middleware/rateLimiter.js';
 import docsRouter from './docs/scalar.js';
+import adminRouter from './routes/admin.js';
 
 const app = express();
 const PORT = process.env.PORT ?? 3000;
@@ -40,8 +41,8 @@ app.use('/api/metrics', metricsRouter);
 // Phase 6+: Scalar API docs
 app.use('/docs', docsRouter);
 
-// Phase 6+: admin
-// app.use('/admin', adminRouter);
+// Phase 6+: admin (mounted after /admin/queues so Bull Board UI isn't rate-limited)
+app.use('/admin', rateLimiter, adminRouter);
 
 // ── 404 handler ───────────────────────────────
 app.use((_req, res) => res.status(404).json({ error: 'Not found.' }));
