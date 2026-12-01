@@ -16,7 +16,7 @@ export const REDIS_RATE_LIMIT_PREFIX = 'cacheiq:ratelimit'; // sliding window ra
 export const REDIS_KB_VERSION_PREFIX = 'cacheiq:kb_version'; // namespace knowledge-base version
 
 // Rate limiting
-export const RATE_LIMIT_MAX_REQUESTS = 60;
+export const RATE_LIMIT_MAX_REQUESTS = parseInt(process.env.RATE_LIMIT_MAX_REQUESTS ?? '60', 10);
 export const RATE_LIMIT_WINDOW_MS = 60_000;
 
 // Cache headers

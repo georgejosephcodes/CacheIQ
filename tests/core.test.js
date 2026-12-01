@@ -14,6 +14,7 @@ import {
   setExactMatch,
   waitForCacheOrLock,
 } from '../src/services/redisCache.js';
+import { percentile } from '../scripts/benchmark.js';
 
 test('hashQuery normalizes case and whitespace identically', () => {
   const a = hashQuery('What is your   refund policy?');
@@ -187,5 +188,13 @@ test('kbVersion defaults to 1 and increments from 1 -> 2 -> 3 on bump', async ()
   assert.equal(await bumpKbVersion('docs', mockVersionRedis), 2);
   assert.equal(await getKbVersion('docs', mockVersionRedis), 2);
   assert.equal(await bumpKbVersion('docs', mockVersionRedis), 3);
+});
+
+test('percentile computes p50, p95, and p99 on sorted latencies', () => {
+  const sorted = Array.from({ length: 100 }, (_, i) => i + 1);
+  assert.equal(percentile(sorted, 50), 50);
+  assert.equal(percentile(sorted, 95), 95);
+  assert.equal(percentile(sorted, 99), 99);
+  assert.equal(percentile([], 95), 0);
 });
 
