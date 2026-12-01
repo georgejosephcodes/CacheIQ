@@ -19,6 +19,7 @@ import {
   CACHE_HEADER,
   CACHE_LAYER_HEADER,
   SIMILARITY_HEADER,
+  RAG_CHUNKS_HEADER,
   LATENCY_HEADER,
 } from '../config/constants.js';
 
@@ -56,6 +57,7 @@ export async function semanticCache(req, res, next) {
     res.set({
       [CACHE_HEADER]: 'HIT',
       [CACHE_LAYER_HEADER]: 'EXACT',
+      [RAG_CHUNKS_HEADER]: '0',
       [LATENCY_HEADER]: String(latencyMs),
     });
 
@@ -82,6 +84,7 @@ export async function semanticCache(req, res, next) {
         [CACHE_HEADER]: 'HIT',
         [CACHE_LAYER_HEADER]: 'SEMANTIC',
         [SIMILARITY_HEADER]: semanticHit.similarity.toFixed(3),
+        [RAG_CHUNKS_HEADER]: '0',
         [LATENCY_HEADER]: String(latencyMs),
       });
 
