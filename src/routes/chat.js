@@ -1,14 +1,14 @@
 // src/routes/chat.js
 // POST /api/chat
-// Phase 1: plain LLM call (no cache, no RAG).
-// Phase 2: semanticCache middleware is wired in front of this route.
+// Phase 2: semanticCache middleware runs before the LLM handler.
 
 import { Router } from 'express';
+import { semanticCache } from '../middleware/semanticCache.js';
 import { plainCall } from '../services/llmClient.js';
 
 const router = Router();
 
-router.post('/', async (req, res) => {
+router.post('/', semanticCache, async (req, res) => {
   const { messages, namespace = 'default' } = req.body;
 
   if (!messages || !Array.isArray(messages) || messages.length === 0) {
