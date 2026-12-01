@@ -5,6 +5,12 @@ import { readFileSync } from 'node:fs';
 import { hashQuery } from '../src/utils/hashQuery.js';
 import { createRateLimiter } from '../src/middleware/rateLimiter.js';
 import { DEFAULT_LLM_MODEL } from '../src/config/constants.js';
+import {
+  acquireLock,
+  releaseLock,
+  setExactMatch,
+  waitForCacheOrLock,
+} from '../src/services/redisCache.js';
 
 test('hashQuery normalizes case and whitespace identically', () => {
   const a = hashQuery('What is your   refund policy?');
@@ -114,5 +120,46 @@ test('openapi.json is valid OpenAPI 3.1 with core endpoints', () => {
 
 test('DEFAULT_LLM_MODEL defaults to gemini-3.5-flash-lite', () => {
   assert.equal(DEFAULT_LLM_MODEL, 'gemini-3.5-flash-lite');
+});
+
+test('distributed lock deduplicates concurrent flights and enforces token ownership', async () => {
+  const kv = new Map();
+  const mockLockRedis = {
+    async get(k) { return kv.get(k) ?? null; },
+    async set(k, v, ...args) {
+      if (args.includes('NX') && kv.has(k)) return null;
+      kv.set(k, v);
+      return 'OK';
+    },
+    async mget(...keys) { return keys.map((k) => kv.get(k) ?? null); },
+    async eval(_script, _n, k, token) {
+      if (kv.get(k) === token) { kv.delete(k); return 1; }
+      return 0;
+    },
+  };
+
+  const leader = await acquireLock('ns', 'qhash', 30, mockLockRedis);
+  const follower = await acquireLock('ns', 'qhash', 30, mockLockRedis);
+  assert.equal(leader.acquired, true);
+  assert.ok(leader.token);
+  assert.equal(follower.acquired, false);
+
+  // Wrong token must not delete the leader's lock
+  await releaseLock('ns', 'qhash', 'wrong-token', mockLockRedis);
+  assert.ok(kv.has('cacheiq:lock:ns:qhash'));
+
+  // Follower waits and reads value once leader populates cache and releases lock
+  const waitPromise = waitForCacheOrLock('ns', 'qhash', { timeoutMs: 500, pollMs: 10, client: mockLockRedis });
+  await setExactMatch('ns', 'qhash', 'cached-answer', 60, mockLockRedis);
+  await releaseLock('ns', 'qhash', leader.token, mockLockRedis);
+
+  assert.equal(await waitPromise, 'cached-answer');
+  assert.equal(kv.has('cacheiq:lock:ns:qhash'), false);
+});
+
+test('acquireLock fails open when Redis is unavailable', async () => {
+  const broken = { async set() { throw new Error('ECONNREFUSED'); } };
+  const res = await acquireLock('ns', 'qhash', 30, broken);
+  assert.deepEqual(res, { acquired: true, token: null });
 });
 

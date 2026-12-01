@@ -11,7 +11,13 @@
 //      intercept response via `res.json`, and populate both cache layers.
 
 import { hashQuery } from '../utils/hashQuery.js';
-import { getExactMatch, setExactMatch } from '../services/redisCache.js';
+import {
+  getExactMatch,
+  setExactMatch,
+  acquireLock,
+  releaseLock,
+  waitForCacheOrLock,
+} from '../services/redisCache.js';
 import { embedText } from '../services/embeddings.js';
 import { searchSimilar, insertCacheEntry } from '../services/vectorStore.js';
 import {
@@ -28,6 +34,25 @@ import {
   RAG_CHUNKS_HEADER,
   LATENCY_HEADER,
 } from '../config/constants.js';
+
+function sendExactHit(res, namespace, content, startTime) {
+  const latencyMs = Date.now() - startTime;
+  incrementHit('EXACT', latencyMs).catch(() => {});
+  recordTokensSaved(0).catch(() => {});
+
+  res.set({
+    [CACHE_HEADER]: 'HIT',
+    [CACHE_LAYER_HEADER]: 'EXACT',
+    [RAG_CHUNKS_HEADER]: '0',
+    [LATENCY_HEADER]: String(latencyMs),
+  });
+
+  return res.json({
+    choices: [{ message: { role: 'assistant', content } }],
+    usage: { total_tokens: 0 },
+    namespace,
+  });
+}
 
 export async function semanticCache(req, res, next) {
   const startTime = Date.now();
@@ -59,22 +84,38 @@ export async function semanticCache(req, res, next) {
   // ── Layer 1: Redis Exact-Match (BEFORE embedding) ──────────────────────
   const exactHit = await getExactMatch(namespace, queryHash);
   if (exactHit !== null) {
-    const latencyMs = Date.now() - startTime;
-    incrementHit('EXACT', latencyMs).catch(() => {});
-    recordTokensSaved(0).catch(() => {});
+    return sendExactHit(res, namespace, exactHit, startTime);
+  }
 
-    res.set({
-      [CACHE_HEADER]: 'HIT',
-      [CACHE_LAYER_HEADER]: 'EXACT',
-      [RAG_CHUNKS_HEADER]: '0',
-      [LATENCY_HEADER]: String(latencyMs),
-    });
+  // ── Cache Stampede Protection: single-flight distributed lock ──────────
+  const { acquired, token: lockToken } = await acquireLock(namespace, queryHash);
+  if (!acquired) {
+    const waitedHit = await waitForCacheOrLock(namespace, queryHash);
+    if (waitedHit !== null) {
+      return sendExactHit(res, namespace, waitedHit, startTime);
+    }
+  }
 
-    return res.json({
-      choices: [{ message: { role: 'assistant', content: exactHit } }],
-      usage: { total_tokens: 0 },
-      namespace,
-    });
+  let lockReleased = false;
+  let lockReleaseHandled = false;
+  const releaseOnce = () => {
+    if (lockToken && !lockReleased) {
+      lockReleased = true;
+      return releaseLock(namespace, queryHash, lockToken);
+    }
+    return undefined;
+  };
+
+  if (lockToken) {
+    // Re-check once in case the previous lock holder populated Redis right before releasing
+    const postLockHit = await getExactMatch(namespace, queryHash);
+    if (postLockHit !== null) {
+      await releaseOnce();
+      return sendExactHit(res, namespace, postLockHit, startTime);
+    }
+
+    res.on('finish', () => { if (!lockReleaseHandled) releaseOnce(); });
+    res.on('close', () => { if (!lockReleaseHandled) releaseOnce(); });
   }
 
   // ── Layer 2: Embedding + pgvector Semantic Search ──────────────────────
@@ -85,12 +126,14 @@ export async function semanticCache(req, res, next) {
 
     if (semanticHit) {
       const latencyMs = Date.now() - startTime;
+      lockReleaseHandled = true;
 
       incrementHit('SEMANTIC', latencyMs).catch(() => {});
       recordTokensSaved(semanticHit.tokensUsed ?? 0).catch(() => {});
 
-      // Backfill Redis so exact repeats of this phrasing hit Layer 1 next time
-      setExactMatch(namespace, queryHash, semanticHit.response).catch(() => {});
+      // Backfill Redis before releasing lock so waiting followers hit Layer 1 immediately
+      await setExactMatch(namespace, queryHash, semanticHit.response).catch(() => {});
+      await releaseOnce();
 
       res.set({
         [CACHE_HEADER]: 'HIT',
@@ -127,6 +170,7 @@ export async function semanticCache(req, res, next) {
     const responseText = body?.choices?.[0]?.message?.content;
 
     if (res.statusCode >= 200 && res.statusCode < 300 && responseText) {
+      lockReleaseHandled = true;
       const latencyMs = Date.now() - startTime;
       const tokensUsed = body?.usage?.total_tokens ?? 0;
 
@@ -153,9 +197,11 @@ export async function semanticCache(req, res, next) {
         );
       }
 
-      Promise.all(cacheWrites).catch((err) => {
-        console.warn('[semanticCache] Failed to populate cache:', err.message);
-      });
+      Promise.all(cacheWrites)
+        .catch((err) => {
+          console.warn('[semanticCache] Failed to populate cache:', err.message);
+        })
+        .finally(() => releaseOnce());
     }
 
     return originalJson(body);
