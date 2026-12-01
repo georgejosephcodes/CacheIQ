@@ -5,6 +5,7 @@
 import { Router } from 'express';
 import { randomUUID } from 'crypto';
 import pdfParse from 'pdf-parse';
+import { validate, documentSchema } from '../middleware/requestValidator.js';
 import { chunkText } from '../services/chunker.js';
 import { deleteByDocumentId } from '../services/documentStore.js';
 import { embedDocumentQueue, invalidateNamespaceQueue } from '../queues/embeddingQueue.js';
@@ -23,18 +24,8 @@ async function extractDocumentText({ content, contentType }) {
   return String(content ?? '');
 }
 
-router.post('/', async (req, res) => {
-  const {
-    namespace = 'default',
-    source = 'untitled',
-    content,
-    contentType = 'text/plain',
-    metadata = {},
-  } = req.body ?? {};
-
-  if (!content || typeof content !== 'string' || !content.trim()) {
-    return res.status(400).json({ error: '`content` string is required.' });
-  }
+router.post('/', validate(documentSchema), async (req, res) => {
+  const { namespace, source, content, contentType, metadata } = req.body;
 
   try {
     const rawText = await extractDocumentText({ content, contentType });

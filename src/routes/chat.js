@@ -4,6 +4,7 @@
 // from pgvector and calls ragGroundedCall (or falls back to plainCall if no chunks match).
 
 import { Router } from 'express';
+import { validate, chatSchema } from '../middleware/requestValidator.js';
 import { semanticCache } from '../middleware/semanticCache.js';
 import { plainCall, ragGroundedCall } from '../services/llmClient.js';
 import { retrieveContext, retrieveContextForText } from '../services/ragService.js';
@@ -12,12 +13,8 @@ import { RAG_CHUNKS_HEADER } from '../config/constants.js';
 
 const router = Router();
 
-router.post('/', semanticCache, async (req, res) => {
-  const { messages, namespace = 'default', model = 'gpt-4o-mini' } = req.body ?? {};
-
-  if (!messages || !Array.isArray(messages) || messages.length === 0) {
-    return res.status(400).json({ error: '`messages` array is required.' });
-  }
+router.post('/', validate(chatSchema), semanticCache, async (req, res) => {
+  const { messages, namespace, model } = req.body;
 
   try {
     const userQuery = req.cacheContext?.queryText ?? String(messages[messages.length - 1]?.content ?? '');
