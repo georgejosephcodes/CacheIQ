@@ -1,33 +1,17 @@
 // src/services/embeddings.js
-// Embedding service using LangChain + @xenova/transformers (runs locally, no API key needed).
-// Model: all-MiniLM-L6-v2 → 384-dimensional vectors
-//
-// Critical design rule:
-//   The SAME model must be used for BOTH document chunks AND query strings.
-//   Vectors are only comparable if they live in the same embedding space.
-//   Mixing models = garbage similarity scores.
-//
-// Why local model instead of OpenAI embeddings?
-//   - Zero extra API cost on every query
-//   - No network latency for embedding
-//   - all-MiniLM-L6-v2 is fast (~5ms) and accurate enough for semantic cache
-//
-// Query embeddings: called SYNCHRONOUSLY in the request path (after Redis miss)
-// Document embeddings: called inside BullMQ workers (async, Phase 4)
+// Embedding service using @xenova/transformers directly (runs locally, no API key needed).
+// Model: Xenova/all-MiniLM-L6-v2 → 384-dimensional L2-normalized vectors.
 
-import { HuggingFaceTransformersEmbeddings } from '@langchain/community/embeddings/hf_transformers';
+import { pipeline } from '@xenova/transformers';
 
-// Singleton — model loads once at startup (~22MB), reused for every request.
-// Loading on first call would add ~2s latency to the first request.
-let embedder = null;
+// Singleton promise — loads once (~22MB), reused across requests even under concurrent cold start.
+let extractorPromise = null;
 
-function getEmbedder() {
-  if (!embedder) {
-    embedder = new HuggingFaceTransformersEmbeddings({
-      modelName: 'Xenova/all-MiniLM-L6-v2',
-    });
+function getExtractor() {
+  if (!extractorPromise) {
+    extractorPromise = pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2');
   }
-  return embedder;
+  return extractorPromise;
 }
 
 /**
@@ -38,8 +22,7 @@ function getEmbedder() {
  * @returns {Promise<number[]>} 384-dimensional embedding vector
  */
 export async function embedText(text) {
-  const model = getEmbedder();
-  const [vector] = await model.embedDocuments([text]);
+  const [vector] = await embedBatch([text]);
   return vector;
 }
 
@@ -51,7 +34,9 @@ export async function embedText(text) {
  * @returns {Promise<number[][]>}
  */
 export async function embedBatch(texts) {
-  const model = getEmbedder();
-  return model.embedDocuments(texts);
+  if (!texts || texts.length === 0) return [];
+  const extractor = await getExtractor();
+  const output = await extractor(texts, { pooling: 'mean', normalize: true });
+  return output.tolist();
 }
 

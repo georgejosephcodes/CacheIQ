@@ -21,6 +21,7 @@ import {
 } from '../services/metricsService.js';
 import {
   SIMILARITY_THRESHOLD,
+  DEFAULT_LLM_MODEL,
   CACHE_HEADER,
   CACHE_LAYER_HEADER,
   SIMILARITY_HEADER,
@@ -30,7 +31,7 @@ import {
 
 export async function semanticCache(req, res, next) {
   const startTime = Date.now();
-  const { messages, namespace = 'default', model = 'gpt-4o-mini' } = req.body ?? {};
+  const { messages, namespace = 'default', model = DEFAULT_LLM_MODEL } = req.body ?? {};
 
   if (!Array.isArray(messages) || messages.length === 0) {
     return next();

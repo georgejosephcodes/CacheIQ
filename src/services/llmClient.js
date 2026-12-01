@@ -1,22 +1,30 @@
-// src/services/llmClient.js
-// LangChain ChatOpenAI wrapper for plain and RAG-grounded completions.
+/**
+ * LLM config — single source of truth for the AI model.
+ * Swap the model here and every service + worker picks it up automatically.
+ *
+ * To switch to OpenAI / Grok:
+ *   1. npm install @langchain/openai  (or @langchain/xai)
+ *   2. Replace ChatGoogleGenerativeAI with ChatOpenAI / ChatXAI
+ *   3. Change apiKey to process.env.OPENAI_API_KEY / process.env.XAI_API_KEY
+ */
 
-import { ChatOpenAI } from '@langchain/openai';
+import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { AIMessage, HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { ChatPromptTemplate } from '@langchain/core/prompts';
+import { DEFAULT_LLM_MODEL } from '../config/constants.js';
 
-const DEFAULT_MODEL = 'gpt-4o-mini';
 const llmClients = new Map();
 
-function getLLM(model = DEFAULT_MODEL) {
+function getLLM(model = DEFAULT_LLM_MODEL) {
   if (!llmClients.has(model)) {
     llmClients.set(
       model,
-      new ChatOpenAI({
+      new ChatGoogleGenerativeAI({
         model,
-        temperature: 0.2,
-        apiKey: process.env.OPENAI_API_KEY,
-        maxRetries: 2, // built-in retry (Phase 7 adds backoff)
+        apiKey: process.env.GEMINI_API_KEY,
+        temperature: 0,
+        // LangChain defaults to 6 retries with exponential backoff, which stalls requests on 503/429.
+        maxRetries: 1,
       })
     );
   }
@@ -68,7 +76,7 @@ export async function buildRAGPrompt(userQuery, chunks) {
  * @param {string} [model=DEFAULT_MODEL]
  * @returns {Promise<{content: string, tokensUsed: number}>}
  */
-export async function plainCall(messages, model = DEFAULT_MODEL) {
+export async function plainCall(messages, model = DEFAULT_LLM_MODEL) {
   const llm = getLLM(model);
   const langchainMessages = messages.map(toLangChainMessage);
   const response = await llm.invoke(langchainMessages);
@@ -89,7 +97,7 @@ export async function plainCall(messages, model = DEFAULT_MODEL) {
  * @param {string} [model=DEFAULT_MODEL]
  * @returns {Promise<{content: string, tokensUsed: number}>}
  */
-export async function ragGroundedCall(userQuery, chunks, model = DEFAULT_MODEL) {
+export async function ragGroundedCall(userQuery, chunks, model = DEFAULT_LLM_MODEL) {
   const llm = getLLM(model);
   const messages = await buildRAGPrompt(userQuery, chunks);
   const response = await llm.invoke(messages);

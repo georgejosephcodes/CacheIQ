@@ -6,6 +6,7 @@ export const CACHE_TTL_SECONDS = parseInt(process.env.CACHE_TTL_SECONDS ?? '3600
 export const TOP_K_CHUNKS = parseInt(process.env.TOP_K_CHUNKS ?? '3', 10);
 export const CHUNK_SIZE_TOKENS = parseInt(process.env.CHUNK_SIZE_TOKENS ?? '500', 10);
 export const CHUNK_OVERLAP_TOKENS = parseInt(process.env.CHUNK_OVERLAP_TOKENS ?? '50', 10);
+export const DEFAULT_LLM_MODEL = process.env.GEMINI_MODEL || process.env.LLM_MODEL || 'gemini-3.5-flash-lite';
 
 // Redis key prefixes
 export const REDIS_CACHE_PREFIX = 'cacheiq:cache';       // exact-match cache

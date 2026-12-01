@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { hashQuery } from '../src/utils/hashQuery.js';
 import { createRateLimiter } from '../src/middleware/rateLimiter.js';
+import { DEFAULT_LLM_MODEL } from '../src/config/constants.js';
 
 test('hashQuery normalizes case and whitespace identically', () => {
   const a = hashQuery('What is your   refund policy?');
@@ -109,5 +110,9 @@ test('openapi.json is valid OpenAPI 3.1 with core endpoints', () => {
   ]) {
     assert.ok(spec.paths[path], `missing path: ${path}`);
   }
+});
+
+test('DEFAULT_LLM_MODEL defaults to gemini-3.5-flash-lite', () => {
+  assert.equal(DEFAULT_LLM_MODEL, 'gemini-3.5-flash-lite');
 });
 

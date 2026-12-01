@@ -6,7 +6,7 @@
 // Note: cosine similarity = 1 - cosine distance.
 
 import pool from '../config/db.js';
-import { SIMILARITY_THRESHOLD, CACHE_TTL_SECONDS } from '../config/constants.js';
+import { SIMILARITY_THRESHOLD, CACHE_TTL_SECONDS, DEFAULT_LLM_MODEL } from '../config/constants.js';
 
 /**
  * Format a numeric embedding array into pgvector's string literal format: "[0.1,0.2,...]".
@@ -100,7 +100,7 @@ export async function insertCacheEntry({
   queryHash,
   embedding,
   response,
-  model = 'gpt-4o-mini',
+  model = DEFAULT_LLM_MODEL,
   kbVersion = 1,
   tokensUsed = 0,
   ttlSeconds = CACHE_TTL_SECONDS,

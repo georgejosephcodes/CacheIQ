@@ -8,13 +8,14 @@ import { QUEUE_NAMES } from '../queues/embeddingQueue.js';
 import { seedCachePairs } from '../utils/seedCachePairs.js';
 import { retrieveContextForText } from '../services/ragService.js';
 import { plainCall, ragGroundedCall } from '../services/llmClient.js';
+import { DEFAULT_LLM_MODEL } from '../config/constants.js';
 
 const connection = createRedisConnection();
 
 export const cacheWarmWorker = new Worker(
   QUEUE_NAMES.CACHE_WARM,
   async (job) => {
-    const { namespace = 'default', model = 'gpt-4o-mini', pairs = [], ttlSeconds } = job.data;
+    const { namespace = 'default', model = DEFAULT_LLM_MODEL, pairs = [], ttlSeconds } = job.data;
 
     // Resolve any FAQ entries that only provided a `query` (warm via RAG + LLM)
     const resolvedPairs = [];

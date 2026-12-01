@@ -6,7 +6,7 @@ import { hashQuery } from './hashQuery.js';
 import { embedBatch } from '../services/embeddings.js';
 import { setExactMatch } from '../services/redisCache.js';
 import { insertCacheEntry } from '../services/vectorStore.js';
-import { CACHE_TTL_SECONDS } from '../config/constants.js';
+import { CACHE_TTL_SECONDS, DEFAULT_LLM_MODEL } from '../config/constants.js';
 
 const BATCH_SIZE = 20;
 
@@ -22,7 +22,7 @@ const BATCH_SIZE = 20;
  */
 export async function seedCachePairs({
   namespace = 'default',
-  model = 'gpt-4o-mini',
+  model = DEFAULT_LLM_MODEL,
   pairs = [],
   ttlSeconds = CACHE_TTL_SECONDS,
 }) {

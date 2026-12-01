@@ -6,13 +6,14 @@ import { Worker } from 'bullmq';
 import { createRedisConnection } from '../config/redis.js';
 import { QUEUE_NAMES } from '../queues/embeddingQueue.js';
 import { seedCachePairs } from '../utils/seedCachePairs.js';
+import { DEFAULT_LLM_MODEL } from '../config/constants.js';
 
 const connection = createRedisConnection();
 
 export const batchEmbedWorker = new Worker(
   QUEUE_NAMES.BATCH_EMBED,
   async (job) => {
-    const { namespace = 'default', model = 'gpt-4o-mini', pairs = [], ttlSeconds } = job.data;
+    const { namespace = 'default', model = DEFAULT_LLM_MODEL, pairs = [], ttlSeconds } = job.data;
 
     const seededCount = await seedCachePairs({
       namespace,

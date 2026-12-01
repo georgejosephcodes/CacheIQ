@@ -3,6 +3,7 @@
 // Rejects malformed requests with HTTP 422 before hitting Redis, pgvector, or OpenAI.
 
 import { z } from 'zod';
+import { DEFAULT_LLM_MODEL } from '../config/constants.js';
 
 const namespaceField = z
   .string()
@@ -22,7 +23,7 @@ export const chatSchema = z.object({
     )
     .min(1, 'messages must contain at least one message'),
   namespace: namespaceField,
-  model: z.string().trim().min(1).default('gpt-4o-mini'),
+  model: z.string().trim().min(1).default(DEFAULT_LLM_MODEL),
 });
 
 export const documentSchema = z.object({
@@ -35,7 +36,7 @@ export const documentSchema = z.object({
 
 export const batchImportSchema = z.object({
   namespace: namespaceField,
-  model: z.string().trim().min(1).default('gpt-4o-mini'),
+  model: z.string().trim().min(1).default(DEFAULT_LLM_MODEL),
   pairs: z
     .array(
       z.object({
