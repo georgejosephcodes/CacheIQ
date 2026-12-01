@@ -19,11 +19,10 @@ CREATE TABLE IF NOT EXISTS documents (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- IVFFlat index for fast cosine similarity search on document chunks
+-- HNSW index works accurately even when created on an empty table (unlike IVFFlat)
 CREATE INDEX IF NOT EXISTS documents_embedding_idx
   ON documents
-  USING ivfflat (embedding vector_cosine_ops)
-  WITH (lists = 100);
+  USING hnsw (embedding vector_cosine_ops);
 
 -- Speed up namespace-scoped queries
 CREATE INDEX IF NOT EXISTS documents_namespace_idx
@@ -48,12 +47,12 @@ CREATE TABLE IF NOT EXISTS cache_entries (
   expires_at  TIMESTAMPTZ
 );
 
--- IVFFlat index for fast cosine similarity search on cached queries
+-- HNSW index for fast cosine similarity search on cached queries
 CREATE INDEX IF NOT EXISTS cache_entries_embedding_idx
   ON cache_entries
-  USING ivfflat (embedding vector_cosine_ops)
-  WITH (lists = 100);
+  USING hnsw (embedding vector_cosine_ops);
 
 -- Speed up namespace + hash lookups
 CREATE INDEX IF NOT EXISTS cache_entries_namespace_hash_idx
   ON cache_entries (namespace, query_hash);
+

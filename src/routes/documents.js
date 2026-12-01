@@ -4,7 +4,7 @@
 
 import { Router } from 'express';
 import { randomUUID } from 'crypto';
-import pdfParse from 'pdf-parse';
+import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import { validate, documentSchema } from '../middleware/requestValidator.js';
 import { chunkText } from '../services/chunker.js';
 import { deleteByDocumentId } from '../services/documentStore.js';

@@ -17,7 +17,10 @@ export function createRedisConnection() {
 }
 
 const redis = new Redis(REDIS_URL, {
-  maxRetriesPerRequest: null,
+  // Fail fast on cache commands so a Redis outage bypasses cache instead of hanging requests
+  maxRetriesPerRequest: 1,
+  connectTimeout: 2000,
+  commandTimeout: 1500,
   lazyConnect: true,
 });
 

@@ -6,14 +6,21 @@ import { AIMessage, HumanMessage, SystemMessage } from '@langchain/core/messages
 import { ChatPromptTemplate } from '@langchain/core/prompts';
 
 const DEFAULT_MODEL = 'gpt-4o-mini';
+const llmClients = new Map();
 
 function getLLM(model = DEFAULT_MODEL) {
-  return new ChatOpenAI({
-    model,
-    temperature: 0.2,
-    apiKey: process.env.OPENAI_API_KEY,
-    maxRetries: 2, // built-in retry (Phase 7 adds backoff)
-  });
+  if (!llmClients.has(model)) {
+    llmClients.set(
+      model,
+      new ChatOpenAI({
+        model,
+        temperature: 0.2,
+        apiKey: process.env.OPENAI_API_KEY,
+        maxRetries: 2, // built-in retry (Phase 7 adds backoff)
+      })
+    );
+  }
+  return llmClients.get(model);
 }
 
 function toLangChainMessage(m) {
