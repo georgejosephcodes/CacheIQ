@@ -1,0 +1,317 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CacheIQ API",
+    "version": "1.0.0",
+    "description": "RAG pipeline with a two-layer semantic cache (Redis exact-match + pgvector cosine similarity) and BullMQ async ingestion."
+  },
+  "servers": [
+    { "url": "http://localhost:3000", "description": "Local server" }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health check",
+        "tags": ["System"],
+        "responses": {
+          "200": {
+            "description": "Service is healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "example": "ok" },
+                    "ts": { "type": "string", "format": "date-time" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat": {
+      "post": {
+        "summary": "Chat completion with semantic cache + RAG fallback",
+        "tags": ["Chat"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["messages"],
+                "properties": {
+                  "messages": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": ["role", "content"],
+                      "properties": {
+                        "role": { "type": "string", "enum": ["system", "user", "assistant"] },
+                        "content": { "type": "string", "minLength": 1 }
+                      }
+                    }
+                  },
+                  "namespace": { "$ref": "#/components/schemas/Namespace" },
+                  "model": { "type": "string", "default": "gpt-4o-mini" }
+                }
+              },
+              "example": {
+                "namespace": "docs",
+                "model": "gpt-4o-mini",
+                "messages": [{ "role": "user", "content": "What is your refund policy?" }]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Assistant completion (from cache or LLM)",
+            "headers": {
+              "X-Cache": { "schema": { "type": "string", "enum": ["HIT", "MISS", "BYPASS"] } },
+              "X-Cache-Layer": { "schema": { "type": "string", "enum": ["EXACT", "SEMANTIC", "NONE"] } },
+              "X-Similarity-Score": { "schema": { "type": "string" } },
+              "X-RAG-Chunks-Used": { "schema": { "type": "string" } },
+              "X-Latency-Ms": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "choices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "message": {
+                            "type": "object",
+                            "properties": {
+                              "role": { "type": "string", "example": "assistant" },
+                              "content": { "type": "string" }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "usage": {
+                      "type": "object",
+                      "properties": { "total_tokens": { "type": "integer" } }
+                    },
+                    "namespace": { "type": "string" },
+                    "ragChunksUsed": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "422": { "$ref": "#/components/responses/ValidationError" },
+          "429": { "$ref": "#/components/responses/RateLimitError" },
+          "502": {
+            "description": "Upstream LLM call failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/documents": {
+      "post": {
+        "summary": "Upload and queue a document for RAG embedding",
+        "tags": ["Documents"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["content"],
+                "properties": {
+                  "namespace": { "$ref": "#/components/schemas/Namespace" },
+                  "source": { "type": "string", "maxLength": 255, "default": "untitled" },
+                  "content": { "type": "string", "minLength": 1 },
+                  "contentType": {
+                    "type": "string",
+                    "enum": ["text/plain", "text/markdown", "application/pdf"],
+                    "default": "text/plain"
+                  },
+                  "metadata": { "type": "object", "additionalProperties": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Document chunked and queued for async embedding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "documentId": { "type": "string", "format": "uuid" },
+                    "namespace": { "type": "string" },
+                    "source": { "type": "string" },
+                    "chunkCount": { "type": "integer" },
+                    "status": { "type": "string", "example": "ingestion_queued" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Document produced zero chunks",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          },
+          "422": { "$ref": "#/components/responses/ValidationError" },
+          "429": { "$ref": "#/components/responses/RateLimitError" }
+        }
+      }
+    },
+    "/api/documents/{id}": {
+      "delete": {
+        "summary": "Delete a document and invalidate namespace cache",
+        "tags": ["Documents"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document deleted and invalidation queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "documentId": { "type": "string", "format": "uuid" },
+                    "namespace": { "type": "string" },
+                    "deletedChunks": { "type": "integer" },
+                    "status": { "type": "string", "example": "deleted" }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          },
+          "429": { "$ref": "#/components/responses/RateLimitError" }
+        }
+      }
+    },
+    "/api/metrics": {
+      "get": {
+        "summary": "Get cache hit rate, RAG usage, latency, and token savings",
+        "tags": ["Metrics"],
+        "responses": {
+          "200": {
+            "description": "Aggregated cache and RAG metrics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "totalRequests": { "type": "integer" },
+                    "cacheHits": {
+                      "type": "object",
+                      "properties": {
+                        "exactMatch": { "type": "integer" },
+                        "semanticMatch": { "type": "integer" },
+                        "total": { "type": "integer" }
+                      }
+                    },
+                    "cacheMisses": { "type": "integer" },
+                    "hitRate": { "type": "string", "example": "64.0%" },
+                    "ragRetrievals": { "type": "integer" },
+                    "avgChunksRetrieved": { "type": "number" },
+                    "tokensSaved": { "type": "integer" },
+                    "estimatedCostSaved": { "type": "string", "example": "$0.1200" },
+                    "avgLatency": {
+                      "type": "object",
+                      "properties": {
+                        "cacheHit": { "type": "string", "example": "18ms" },
+                        "ragMiss": { "type": "string", "example": "1240ms" }
+                      }
+                    },
+                    "topQueriesByHit": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "query": { "type": "string" },
+                          "namespace": { "type": "string" },
+                          "hits": { "type": "integer" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": { "$ref": "#/components/responses/RateLimitError" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Namespace": {
+        "type": "string",
+        "default": "default",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[a-zA-Z0-9_-]+$"
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": { "type": "string" },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "responses": {
+      "ValidationError": {
+        "description": "Request body validation failed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": { "type": "string", "example": "Validation failed." },
+                "details": { "type": "object" }
+              }
+            }
+          }
+        }
+      },
+      "RateLimitError": {
+        "description": "Rate limit exceeded (60 req/min per IP)",
+        "headers": {
+          "Retry-After": { "schema": { "type": "string" } }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": { "type": "string" },
+                "retryAfterSeconds": { "type": "integer" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+

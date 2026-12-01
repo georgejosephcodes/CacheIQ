@@ -10,6 +10,7 @@ import documentsRouter from './routes/documents.js';
 import metricsRouter from './routes/metrics.js';
 import { bullBoardRouter } from './queues/bullBoard.js';
 import { rateLimiter } from './middleware/rateLimiter.js';
+import docsRouter from './docs/scalar.js';
 
 const app = express();
 const PORT = process.env.PORT ?? 3000;
@@ -35,6 +36,9 @@ app.use('/admin/queues', bullBoardRouter);
 
 // Phase 4+: metrics
 app.use('/api/metrics', metricsRouter);
+
+// Phase 6+: Scalar API docs
+app.use('/docs', docsRouter);
 
 // Phase 6+: admin
 // app.use('/admin', adminRouter);
