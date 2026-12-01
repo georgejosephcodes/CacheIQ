@@ -7,6 +7,7 @@ import { createRateLimiter } from '../src/middleware/rateLimiter.js';
 import { DEFAULT_LLM_MODEL } from '../src/config/constants.js';
 import {
   acquireLock,
+  getExactMatch,
   releaseLock,
   setExactMatch,
   waitForCacheOrLock,
@@ -157,9 +158,12 @@ test('distributed lock deduplicates concurrent flights and enforces token owners
   assert.equal(kv.has('cacheiq:lock:ns:qhash'), false);
 });
 
-test('acquireLock fails open when Redis is unavailable', async () => {
-  const broken = { async set() { throw new Error('ECONNREFUSED'); } };
-  const res = await acquireLock('ns', 'qhash', 30, broken);
-  assert.deepEqual(res, { acquired: true, token: null });
+test('acquireLock fails open and getExactMatch bypasses when Redis is unavailable', async () => {
+  const broken = {
+    async set() { throw new Error('ECONNREFUSED'); },
+    async get() { throw new Error('ECONNREFUSED'); },
+  };
+  assert.deepEqual(await acquireLock('ns', 'qhash', 30, broken), { acquired: true, token: null });
+  assert.equal(await getExactMatch('ns', 'qhash', broken), null);
 });
 

@@ -17,6 +17,9 @@ import { REDIS_CACHE_PREFIX, REDIS_LOCK_PREFIX, CACHE_TTL_SECONDS } from '../con
 const LOCK_TTL_SECONDS = 30;
 const LOCK_POLL_INTERVAL_MS = 100;
 const LOCK_WAIT_TIMEOUT_MS = 15_000;
+const REDIS_BYPASS_COOLDOWN_MS = 5_000;
+
+let bypassUntil = 0;
 
 const RELEASE_LOCK_LUA = `
 if redis.call('GET', KEYS[1]) == ARGV[1] then
@@ -25,8 +28,20 @@ end
 return 0
 `;
 
-async function getClient(client) {
-  return client ?? (await import('../config/redis.js')).default;
+/**
+ * Run a Redis operation safely; on outage, log and trip a short bypass cooldown
+ * so downstream cache calls fail open in 0ms instead of stacking connect timeouts.
+ */
+async function withRedis(client, label, fallback, fn) {
+  if (!client && Date.now() < bypassUntil) return fallback;
+  try {
+    const redis = client ?? (await import('../config/redis.js')).default;
+    return await fn(redis);
+  } catch (err) {
+    if (!client) bypassUntil = Date.now() + REDIS_BYPASS_COOLDOWN_MS;
+    console.warn(`[redisCache] ${label} failed, bypassing cache:`, err.message);
+    return fallback;
+  }
 }
 
 /**
@@ -46,17 +61,11 @@ function buildLockKey(namespace, hash) {
  * @param {string} hash  - SHA-256 of the normalized query
  * @returns {Promise<string|null>} cached response string, or null on miss
  */
-export async function getExactMatch(namespace, hash, client = null) {
-  try {
-    const redis = await getClient(client);
-    const key = buildKey(namespace, hash);
-    const value = await redis.get(key);
+export function getExactMatch(namespace, hash, client = null) {
+  return withRedis(client, 'get', null, async (redis) => {
+    const value = await redis.get(buildKey(namespace, hash));
     return value ?? null;
-  } catch (err) {
-    // Redis being down must never crash the app — just bypass cache
-    console.warn('[redisCache] get failed, bypassing:', err.message);
-    return null;
-  }
+  });
 }
 
 /**
@@ -66,14 +75,10 @@ export async function getExactMatch(namespace, hash, client = null) {
  * @param {string} response  - LLM response text to cache
  * @param {number} [ttl]     - seconds; defaults to CACHE_TTL_SECONDS
  */
-export async function setExactMatch(namespace, hash, response, ttl = CACHE_TTL_SECONDS, client = null) {
-  try {
-    const redis = await getClient(client);
-    const key = buildKey(namespace, hash);
-    await redis.set(key, response, 'EX', ttl);
-  } catch (err) {
-    console.warn('[redisCache] set failed, skipping cache write:', err.message);
-  }
+export function setExactMatch(namespace, hash, response, ttl = CACHE_TTL_SECONDS, client = null) {
+  return withRedis(client, 'set', undefined, (redis) =>
+    redis.set(buildKey(namespace, hash), response, 'EX', ttl)
+  );
 }
 
 /**
@@ -83,27 +88,21 @@ export async function setExactMatch(namespace, hash, response, ttl = CACHE_TTL_S
  *
  * @param {string} namespace
  */
-export async function deleteNamespaceCache(namespace, client = null) {
+export function deleteNamespaceCache(namespace, client = null) {
   const pattern = `${REDIS_CACHE_PREFIX}:${namespace}:*`;
-  let cursor = '0';
-  let deleted = 0;
-
-  try {
-    const redis = await getClient(client);
+  return withRedis(client, 'deleteNamespaceCache', undefined, async (redis) => {
+    let cursor = '0';
+    let deleted = 0;
     do {
       const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
       cursor = nextCursor;
-
       if (keys.length > 0) {
         await redis.del(...keys);
         deleted += keys.length;
       }
     } while (cursor !== '0');
-
     console.log(`[redisCache] Deleted ${deleted} keys for namespace "${namespace}"`);
-  } catch (err) {
-    console.warn('[redisCache] deleteNamespaceCache failed:', err.message);
-  }
+  });
 }
 
 /**
@@ -111,36 +110,29 @@ export async function deleteNamespaceCache(namespace, client = null) {
  * Returns `{ acquired: true, token }` for the leader, `{ acquired: false, token: null }`
  * for concurrent followers, or `{ acquired: true, token: null }` (fail-open) if Redis is down.
  */
-export async function acquireLock(namespace, hash, ttlSeconds = LOCK_TTL_SECONDS, client = null) {
+export function acquireLock(namespace, hash, ttlSeconds = LOCK_TTL_SECONDS, client = null) {
   const token = randomUUID();
-  try {
-    const redis = await getClient(client);
+  return withRedis(client, 'acquireLock', { acquired: true, token: null }, async (redis) => {
     const result = await redis.set(buildLockKey(namespace, hash), token, 'EX', ttlSeconds, 'NX');
     return result === 'OK' ? { acquired: true, token } : { acquired: false, token: null };
-  } catch (err) {
-    console.warn('[redisCache] acquireLock failed, bypassing lock:', err.message);
-    return { acquired: true, token: null };
-  }
+  });
 }
 
 /**
  * Release a distributed lock only if it still belongs to `token` (prevents deleting a newer lock after TTL expiry).
  */
-export async function releaseLock(namespace, hash, token, client = null) {
-  if (!token) return;
-  try {
-    const redis = await getClient(client);
-    await redis.eval(RELEASE_LOCK_LUA, 1, buildLockKey(namespace, hash), token);
-  } catch (err) {
-    console.warn('[redisCache] releaseLock failed:', err.message);
-  }
+export function releaseLock(namespace, hash, token, client = null) {
+  if (!token) return Promise.resolve();
+  return withRedis(client, 'releaseLock', undefined, (redis) =>
+    redis.eval(RELEASE_LOCK_LUA, 1, buildLockKey(namespace, hash), token)
+  );
 }
 
 /**
  * Wait for the in-flight lock holder to populate Redis or release the lock.
  * Returns the cached response if populated, or `null` if the lock was released/timed out.
  */
-export async function waitForCacheOrLock(
+export function waitForCacheOrLock(
   namespace,
   hash,
   { timeoutMs = LOCK_WAIT_TIMEOUT_MS, pollMs = LOCK_POLL_INTERVAL_MS, client = null } = {}
@@ -149,17 +141,14 @@ export async function waitForCacheOrLock(
   const lockKey = buildLockKey(namespace, hash);
   const deadline = Date.now() + timeoutMs;
 
-  try {
-    const redis = await getClient(client);
+  return withRedis(client, 'waitForCacheOrLock', null, async (redis) => {
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, pollMs));
       const [cached, lockVal] = await redis.mget(cacheKey, lockKey);
       if (cached !== null && cached !== undefined) return cached;
       if (!lockVal) return null;
     }
-  } catch (err) {
-    console.warn('[redisCache] waitForCacheOrLock failed:', err.message);
-  }
-  return null;
+    return null;
+  });
 }
 

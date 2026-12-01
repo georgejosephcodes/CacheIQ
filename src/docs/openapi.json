@@ -110,8 +110,8 @@
           },
           "422": { "$ref": "#/components/responses/ValidationError" },
           "429": { "$ref": "#/components/responses/RateLimitError" },
-          "502": {
-            "description": "Upstream LLM call failed",
+          "503": {
+            "description": "Upstream LLM service temporarily unavailable",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
           }
         }

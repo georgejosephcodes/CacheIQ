@@ -23,12 +23,33 @@ function getLLM(model = DEFAULT_LLM_MODEL) {
         model,
         apiKey: process.env.GEMINI_API_KEY,
         temperature: 0,
-        // LangChain defaults to 6 retries with exponential backoff, which stalls requests on 503/429.
-        maxRetries: 1,
+        // Retries are handled explicitly by invokeWithRetry (max 2 retries + exponential backoff).
+        maxRetries: 0,
       })
     );
   }
   return llmClients.get(model);
+}
+
+function isNonRetryable(err) {
+  const status = err?.status ?? err?.statusCode ?? err?.response?.status;
+  return status >= 400 && status < 500 && status !== 429;
+}
+
+async function invokeWithRetry(llm, messages, { maxRetries = 2, baseDelayMs = 250 } = {}) {
+  let lastErr;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await llm.invoke(messages);
+    } catch (err) {
+      lastErr = err;
+      if (attempt === maxRetries || isNonRetryable(err)) break;
+      await new Promise((r) => setTimeout(r, baseDelayMs * 2 ** attempt));
+    }
+  }
+  const wrapped = new Error(`LLM call failed: ${lastErr?.message ?? 'unknown error'}`, { cause: lastErr });
+  wrapped.status = 503;
+  throw wrapped;
 }
 
 function toLangChainMessage(m) {
@@ -79,7 +100,7 @@ export async function buildRAGPrompt(userQuery, chunks) {
 export async function plainCall(messages, model = DEFAULT_LLM_MODEL) {
   const llm = getLLM(model);
   const langchainMessages = messages.map(toLangChainMessage);
-  const response = await llm.invoke(langchainMessages);
+  const response = await invokeWithRetry(llm, langchainMessages);
 
   return {
     content: response.content,
@@ -100,7 +121,7 @@ export async function plainCall(messages, model = DEFAULT_LLM_MODEL) {
 export async function ragGroundedCall(userQuery, chunks, model = DEFAULT_LLM_MODEL) {
   const llm = getLLM(model);
   const messages = await buildRAGPrompt(userQuery, chunks);
-  const response = await llm.invoke(messages);
+  const response = await invokeWithRetry(llm, messages);
 
   return {
     content: response.content,

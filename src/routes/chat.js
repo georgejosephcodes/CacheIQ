@@ -45,7 +45,10 @@ router.post('/', validate(chatSchema), semanticCache, async (req, res) => {
     });
   } catch (err) {
     console.error('[chat] LLM error:', err.message);
-    return res.status(502).json({ error: 'LLM call failed.', detail: err.message });
+    return res.status(err.status ?? 503).json({
+      error: 'LLM service temporarily unavailable.',
+      detail: err.message,
+    });
   }
 });
 
