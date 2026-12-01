@@ -7,6 +7,7 @@ import cors from 'cors';
 
 import chatRouter from './routes/chat.js';
 import documentsRouter from './routes/documents.js';
+import metricsRouter from './routes/metrics.js';
 import { bullBoardRouter } from './queues/bullBoard.js';
 
 const app = express();
@@ -30,7 +31,7 @@ app.use('/api/documents', documentsRouter);
 app.use('/admin/queues', bullBoardRouter);
 
 // Phase 4+: metrics
-// app.use('/api/metrics', metricsRouter);
+app.use('/api/metrics', metricsRouter);
 
 // Phase 6+: admin
 // app.use('/admin', adminRouter);

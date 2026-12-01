@@ -15,6 +15,11 @@ import { getExactMatch, setExactMatch } from '../services/redisCache.js';
 import { embedText } from '../services/embeddings.js';
 import { searchSimilar, insertCacheEntry } from '../services/vectorStore.js';
 import {
+  incrementHit,
+  incrementMiss,
+  recordTokensSaved,
+} from '../services/metricsService.js';
+import {
   SIMILARITY_THRESHOLD,
   CACHE_HEADER,
   CACHE_LAYER_HEADER,
@@ -54,6 +59,9 @@ export async function semanticCache(req, res, next) {
   const exactHit = await getExactMatch(namespace, queryHash);
   if (exactHit !== null) {
     const latencyMs = Date.now() - startTime;
+    incrementHit('EXACT', latencyMs).catch(() => {});
+    recordTokensSaved(0).catch(() => {});
+
     res.set({
       [CACHE_HEADER]: 'HIT',
       [CACHE_LAYER_HEADER]: 'EXACT',
@@ -76,6 +84,9 @@ export async function semanticCache(req, res, next) {
 
     if (semanticHit) {
       const latencyMs = Date.now() - startTime;
+
+      incrementHit('SEMANTIC', latencyMs).catch(() => {});
+      recordTokensSaved(semanticHit.tokensUsed ?? 0).catch(() => {});
 
       // Backfill Redis so exact repeats of this phrasing hit Layer 1 next time
       setExactMatch(namespace, queryHash, semanticHit.response).catch(() => {});
@@ -123,6 +134,8 @@ export async function semanticCache(req, res, next) {
         [CACHE_LAYER_HEADER]: 'NONE',
         [LATENCY_HEADER]: String(latencyMs),
       });
+
+      incrementMiss(latencyMs, tokensUsed).catch(() => {});
 
       const cacheWrites = [setExactMatch(namespace, queryHash, responseText)];
       if (embedding) {

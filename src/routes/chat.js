@@ -7,6 +7,7 @@ import { Router } from 'express';
 import { semanticCache } from '../middleware/semanticCache.js';
 import { plainCall, ragGroundedCall } from '../services/llmClient.js';
 import { retrieveContext, retrieveContextForText } from '../services/ragService.js';
+import { recordRagRetrieval } from '../services/metricsService.js';
 import { RAG_CHUNKS_HEADER } from '../config/constants.js';
 
 const router = Router();
@@ -32,6 +33,7 @@ router.post('/', semanticCache, async (req, res) => {
     }
 
     res.set(RAG_CHUNKS_HEADER, String(chunks.length));
+    recordRagRetrieval(chunks.length).catch(() => {});
 
     const { content, tokensUsed } =
       chunks.length > 0
