@@ -102,7 +102,7 @@ function summarize(values) {
 
 async function waitForDocReady(documentId) {
   for (let i = 0; i < 60; i++) {
-    const res = await fetch(`${BASE_URL}/admin/queues/api/queues`);
+    const res = await fetch(`${BASE_URL}/admin/jobs`);
     if (res.ok) {
       const data = await res.json();
       const embedQ = data.queues?.find((q) => q.name === 'embed-document');
