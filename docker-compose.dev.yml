@@ -1,0 +1,10 @@
+# Opens the databases to this machine, for running backend and worker outside Docker:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up postgres redis
+
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:55432:5432"
+  redis:
+    ports:
+      - "127.0.0.1:56379:6379"
