@@ -1,5 +1,6 @@
 // src/routes/documents.js
 // POST /api/documents      — parse + chunk doc, then enqueue async BullMQ `embed-document` job
+// GET /api/documents       — list documents in every namespace, including unfinished uploads
 // DELETE /api/documents/:id — delete doc chunks + enqueue async `invalidate-namespace` job
 
 import { Router } from 'express';
@@ -7,7 +8,8 @@ import { randomUUID } from 'crypto';
 import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import { validate, documentSchema } from '../middleware/requestValidator.js';
 import { chunkText } from '../services/chunker.js';
-import { deleteByDocumentId } from '../services/documentStore.js';
+import { deleteByDocumentId, listDocuments } from '../services/documentStore.js';
+import { mergeDocuments } from '../services/documentList.js';
 import { embedDocumentQueue, invalidateNamespaceQueue } from '../queues/embeddingQueue.js';
 
 const router = Router();
@@ -66,14 +68,38 @@ router.post('/', validate(documentSchema), async (req, res) => {
   }
 });
 
+router.get('/', async (_req, res) => {
+  try {
+    const [stored, pending, failed] = await Promise.all([
+      listDocuments(),
+      embedDocumentQueue.getJobs(['active', 'waiting', 'delayed'], 0, 49),
+      embedDocumentQueue.getJobs(['failed'], 0, 49),
+    ]);
+    return res.json({ documents: mergeDocuments(stored, pending, failed) });
+  } catch (err) {
+    console.error('[documents] List error:', err.message);
+    return res.status(500).json({ error: 'Failed to list documents.', detail: err.message });
+  }
+});
+
 router.delete('/:id', async (req, res) => {
   const { id } = req.params;
 
   try {
     const { deletedCount, namespace } = await deleteByDocumentId(id);
 
+    // The upload job shares the document's id. Left behind, a failed one could be retried
+    // and bring a deleted document back.
+    const job = await embedDocumentQueue.getJob(id);
+    const unfinished = job && !(await job.isCompleted());
+    if (unfinished && deletedCount === 0 && (await job.isActive())) {
+      return res.status(409).json({ error: 'This document is being read right now. Try again in a moment.' });
+    }
+    if (unfinished && !(await job.isActive())) await job.remove();
+
     if (deletedCount === 0) {
-      return res.status(404).json({ error: 'Document not found.' });
+      if (!unfinished) return res.status(404).json({ error: 'Document not found.' });
+      return res.json({ documentId: id, namespace: job.data.namespace, deletedChunks: 0, status: 'deleted' });
     }
 
     if (namespace) {

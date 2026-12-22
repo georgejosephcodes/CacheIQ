@@ -8,9 +8,7 @@ import cors from 'cors';
 import chatRouter from './routes/chat.js';
 import documentsRouter from './routes/documents.js';
 import metricsRouter from './routes/metrics.js';
-import { bullBoardRouter } from './queues/bullBoard.js';
 import { rateLimiter } from './middleware/rateLimiter.js';
-import docsRouter from './docs/scalar.js';
 import adminRouter from './routes/admin.js';
 import pool from './config/db.js';
 import redis from './config/redis.js';
@@ -18,6 +16,9 @@ import { closeQueues } from './queues/embeddingQueue.js';
 
 const app = express();
 const PORT = process.env.PORT ?? 3000;
+
+// Only set this behind a proxy you control: it makes X-Forwarded-For decide req.ip.
+if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY);
 
 // ── Middleware ────────────────────────────────
 app.use(cors());
@@ -35,16 +36,10 @@ app.use('/api/chat', chatRouter);
 // Phase 3+: document ingestion
 app.use('/api/documents', documentsRouter);
 
-// Phase 4+: Bull Board admin UI
-app.use('/admin/queues', bullBoardRouter);
-
 // Phase 4+: metrics
 app.use('/api/metrics', metricsRouter);
 
-// Phase 6+: Scalar API docs
-app.use('/docs', docsRouter);
-
-// Phase 6+: admin (mounted after /admin/queues so Bull Board UI isn't rate-limited)
+// Phase 6+: admin
 app.use('/admin', rateLimiter, adminRouter);
 
 // ── 404 handler ───────────────────────────────

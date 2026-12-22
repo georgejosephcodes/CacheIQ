@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#010314">
+  <title>Ask · CacheIQ</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%237c4dff' d='M1 2h18v4H1z'/%3E%3Cpath fill='%23c9bcff' d='M1 8h12v4H1zM1 14h6v4H1z'/%3E%3C/svg%3E">
+  <link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <p class="banner" id="banner" role="alert" hidden></p>
+
+  <div class="content">
+    <header class="topbar">
+      <a class="brand" href="#/ask">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path class="brand-hit" d="M1 2h18v4H1z"/><path d="M1 8h12v4H1zM1 14h6v4H1z"/></svg>
+        CacheIQ
+      </a>
+      <nav aria-label="Main">
+        <a href="#/ask"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v10H9l-4 3v-3H3z"/></svg>Ask</a>
+        <a href="#/performance"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.5h8M8 10h6M13 15.5h4"/></svg>Performance</a>
+        <a href="#/cache"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l7 3.500-7 3.500-7-3.500zM3 10l7 3.500L17 10M3 13.500L10 17l7-3.500"/></svg>Cache</a>
+        <a href="#/jobs"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h9M3 10h9M3 15h5M12.5 14.5l2 2 3.5-4"/></svg>Jobs</a>
+        <a href="#/architecture"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.500 3h4v4h-4zM3.500 13h4v4h-4zM12.500 13h4v4h-4zM5.500 7v6M7.500 15h5"/></svg>Architecture</a>
+        <a class="wide-only" href="#/engineering"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h12v14H4zM7 7h6M7 10h6M7 13h3"/></svg>Engineering</a>
+        <a href="#/admin"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l6 2.300v4.700c0 3.800-2.500 6.300-6 8-3.500-1.700-6-4.200-6-8V4.800zM7.500 10l1.800 1.800 3.400-3.600"/></svg>Admin</a>
+      </nav>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <div class="hero">
+      <header class="page-head">
+        <div>
+          <h1 id="title" tabindex="-1">Ask</h1>
+          <p class="lead" id="lead"></p>
+        </div>
+        <div class="namespace" id="namespace-field">
+          <label for="namespace">Namespace</label>
+          <input id="namespace" type="text" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="namespace-error">
+          <p class="error" id="namespace-error" hidden>Use letters, numbers, hyphens and underscores.</p>
+        </div>
+      </header>
+
+        <form id="ask-form" data-page="ask" novalidate>
+          <label for="question">Your question</label>
+          <div class="ask-row">
+            <textarea id="question" rows="2" aria-describedby="question-error question-help"></textarea>
+            <button class="btn primary" id="ask-button">Ask question</button>
+          </div>
+          <p class="error" id="question-error" role="alert" hidden></p>
+          <div class="ask-docs">
+            <button type="button" class="btn small" id="ask-add">Add documents</button>
+            <p class="help" id="ask-add-help">Text, Markdown or PDF. Shared with everyone who uses this namespace.</p>
+            <input type="file" id="ask-file" accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf" multiple hidden>
+          </div>
+          <ul class="uploads" id="ask-uploads" role="status"></ul>
+          <p class="help" id="question-help">Press Enter to ask, Shift and Enter for a new line.</p>
+        </form>
+      </div>
+
+      <!-- Ask -->
+      <section data-page="ask">
+
+        <h2 class="visually-hidden">Path the question took</h2>
+        <ol class="path" id="path"></ol>
+        <ul class="legend" aria-label="What the colors mean">
+          <li data-layer="exact"><i class="key"></i>Exact match, fastest</li>
+          <li data-layer="similar"><i class="key"></i>Similar question, fast</li>
+          <li data-layer="gemini"><i class="key"></i>Gemini, slow and paid</li>
+          <li class="is-passed"><i class="key"></i>Checked, no answer there</li>
+          <li class="is-unused"><i class="key"></i>Not needed</li>
+        </ul>
+
+        <div class="ask-results">
+          <div>
+            <h2>Answer</h2>
+            <div id="answer" aria-live="polite"></div>
+          </div>
+          <div>
+            <h2>This session</h2>
+            <p class="help">Time to answer. Each step on the scale is ten times slower.</p>
+            <div id="history"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Performance -->
+      <section data-page="performance" hidden>
+        <div id="metrics"></div>
+      </section>
+
+      <!-- Admin -->
+      <section data-page="admin" hidden>
+        <div class="split">
+          <form id="doc-form" novalidate>
+            <h2>Add a document</h2>
+            <div class="field">
+              <label for="doc-source">Name</label>
+              <input id="doc-source" type="text" maxlength="255" autocomplete="off" placeholder="refund-policy.md">
+            </div>
+            <div class="field">
+              <div class="label-row">
+                <label for="doc-content" id="doc-content-label">Text</label>
+                <button type="button" class="btn small" id="doc-open">Open a file</button>
+                <input type="file" id="doc-file" accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf" hidden>
+              </div>
+              <textarea id="doc-content" rows="12" aria-describedby="doc-error doc-help"></textarea>
+              <p class="attached" id="doc-attached" hidden><span></span><button type="button" class="btn small">Remove</button></p>
+              <p class="error" id="doc-error" role="alert" hidden></p>
+              <p class="help" id="doc-help">Text, Markdown or PDF, up to 7 MB. Adding a document clears saved answers in its namespace.</p>
+            </div>
+            <button class="btn primary" id="doc-button">Add document</button>
+            <p class="result" id="doc-result" role="status"></p>
+          </form>
+          <div>
+            <h2>All documents</h2>
+            <p class="help" id="doc-count">Reading documents…</p>
+            <ul class="legend" aria-label="What the colors mean">
+              <li data-job="completed"><i class="key"></i>Ready to use</li>
+              <li data-job="active"><i class="key"></i>Being read</li>
+              <li data-job="failed"><i class="key"></i>Failed</li>
+            </ul>
+            <p class="result" id="doc-list-result" role="status"></p>
+            <div id="doc-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Cache -->
+      <section data-page="cache" hidden>
+        <div class="split">
+          <form id="seed-form" novalidate>
+            <h2>Seed answers</h2>
+            <p class="section-lead">Save answers before anyone asks. Matching questions then skip Gemini from the first time.</p>
+            <div class="field">
+              <div class="label-row">
+                <label for="seed-text">Questions and answers, as JSON</label>
+                <button type="button" class="btn small" id="seed-example">Use an example</button>
+                <button type="button" class="btn small" id="seed-open">Open a file</button>
+                <input type="file" id="seed-file" accept=".json,application/json" hidden>
+              </div>
+              <textarea id="seed-text" class="code" rows="12" spellcheck="false" aria-describedby="seed-error seed-help"></textarea>
+              <p class="error" id="seed-error" role="alert" hidden></p>
+              <p class="help" id="seed-help">Up to 5,000 pairs at a time.</p>
+            </div>
+            <button class="btn primary" id="seed-button">Seed answers</button>
+            <p class="result" id="seed-result" role="status"></p>
+          </form>
+          <div>
+            <h2>Clear saved answers</h2>
+            <p class="section-lead">Removes every saved answer in <strong id="clear-name"></strong> from Redis and pgvector. Documents stay. The next time each question is asked, it goes to Gemini.</p>
+            <div id="clear-action"></div>
+            <p class="result" id="clear-result" role="status"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Jobs -->
+      <section data-page="jobs" hidden>
+        <p class="result" id="jobs-result" role="status"></p>
+        <div id="jobs"></div>
+      </section>
+
+      <!-- Architecture -->
+      <section data-page="architecture" hidden>
+        <div class="section-head">
+          <h2 id="follow-label">Choose a question to follow</h2>
+          <div class="segmented" id="route-picker" role="group" aria-labelledby="follow-label"></div>
+        </div>
+        <div class="story" id="story">
+          <ol class="places" id="places"></ol>
+          <div class="caption">
+            <div id="caption"></div>
+            <div class="story-controls">
+              <button type="button" class="btn" id="story-back">Back</button>
+              <button type="button" class="btn" id="story-next">Next</button>
+              <button type="button" class="btn primary" id="story-play">Play</button>
+            </div>
+          </div>
+        <ul class="legend" aria-label="What the shapes and colors mean">
+          <li class="is-question"><i class="key"></i>The question</li>
+          <li data-layer="exact"><i class="key"></i>Answer from the same words</li>
+          <li data-layer="similar"><i class="key"></i>Answer from the same meaning</li>
+          <li data-layer="gemini"><i class="key"></i>New answer from the AI</li>
+          <li class="is-passed"><i class="key"></i>Checked, no answer there</li>
+          <li class="is-unused"><i class="key"></i>Not needed</li>
+        </ul>
+        </div>
+
+        <h2>Typical wait</h2>
+        <p class="section-lead">Bars are to scale. These are the middle values from the project benchmark.</p>
+        <div class="race" id="race"></div>
+
+        <p class="more">Want the reasons behind it? <a href="#/engineering">See the engineering decisions</a></p>
+      </section>
+
+      <!-- Engineering -->
+      <section data-page="engineering" hidden>
+        <h2>Key decisions</h2>
+        <p class="section-lead">Choose one to see the problem, what it costs and how sure we can be.</p>
+        <ul class="legend" id="proof-legend" aria-label="What the labels mean"></ul>
+        <div class="decisions" id="decisions"></div>
+
+        <h2>Measured: 1,000 questions</h2>
+        <p class="section-lead">From the project README: ten FAQ topics with repeats and rewordings, run on Docker Compose. These numbers are not live, and your machine will give different ones.</p>
+        <dl class="figures bare">
+          <div><dt>Questions asked</dt><dd>1,000</dd><dd>With no errors</dd></div>
+          <div><dt>Answered from the cache</dt><dd>98.5%</dd><dd>985 of 1,000</dd></div>
+          <div><dt>Median, exact repeat</dt><dd>2 ms</dd><dd>From Redis</dd></div>
+          <div><dt>Median, new answer</dt><dd>841 ms</dd><dd>From Gemini</dd></div>
+        </dl>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Benchmark results">
+          <table>
+            <thead><tr><th scope="col">Answered by</th><th scope="col">Questions</th><th scope="col">Median</th><th scope="col">95th percentile</th><th scope="col">99th percentile</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><i class="key" data-layer="exact"></i>Exact match</th><td>980</td><td>2 ms</td><td>4 ms</td><td>6 ms</td></tr>
+              <tr><th scope="row"><i class="key" data-layer="similar"></i>Similar question</th><td>5</td><td>16 ms</td><td>34 ms</td><td>34 ms</td></tr>
+              <tr><th scope="row"><i class="key" data-layer="gemini"></i>Gemini</th><td>15</td><td>841 ms</td><td>4,513 ms</td><td>4,513 ms</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>Every step a question takes</h2>
+        <p class="section-lead">Choose a step to see why it exists, how it fails and where the code is. For a simpler version, watch the <a href="#/architecture">animated story</a>.</p>
+        <div class="architecture">
+          <ol class="spine" id="spine"></ol>
+          <div class="panel" id="stage-detail" aria-live="polite"></div>
+        </div>
+
+        <h2>Work done in the background</h2>
+        <p class="section-lead">A separate worker takes these jobs, so slow work never holds up a question. See them on the <a href="#/jobs">Jobs</a> page.</p>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Background jobs">
+          <table class="prose">
+            <thead><tr><th scope="col">Job</th><th scope="col">Starts when</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><code>embed-document</code></th><td>You add a document</td><td>Embeds each passage, saves it, then clears older answers in the namespace</td></tr>
+              <tr><th scope="row"><code>invalidate-namespace</code></th><td>You delete a document</td><td>Raises the namespace version and removes answers saved under the old one</td></tr>
+              <tr><th scope="row"><code>batch-embed</code></th><td>You seed answers</td><td>Embeds each question and saves its answer in Redis and pgvector</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>Known limits</h2>
+        <p class="section-lead">What this version does not do well yet.</p>
+        <dl class="limits" id="limits"></dl>
+      </section>
+    </main>
+
+    <footer>
+      <dl class="status">
+        <div><dt>API</dt><dd id="status-api" data-state="wait">Checking</dd></div>
+        <div><dt>Metrics in Redis</dt><dd id="status-metrics" data-state="wait">Checking</dd></div>
+        <div><dt>Requests left this minute</dt><dd id="status-limit" data-state="none">Unknown</dd></div>
+      </dl>
+    </footer>
+  </div>
+</body>
+</html>

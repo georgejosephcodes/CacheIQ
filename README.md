@@ -41,23 +41,45 @@ Run against Docker Compose (`cacheiq_app` + `cacheiq_worker` + `pgvector:pg16` +
 
 - **Hit rate:** `98.5%` (`985/1000`) on the 10-topic FAQ repeat/paraphrase workload (`74.6%` on a 59-query cold mix).
 
+## Layout
+
+```text
+backend/    Express API, BullMQ workers, SQL, benchmark (Node.js)
+frontend/   Static web UI, and a small Node.js server that proxies API paths to the backend
+```
+
 ## Quick Start
 
 ```bash
-cp .env.example .env   # set GEMINI_API_KEY=AIza...
+cp backend/.env.example backend/.env   # set GEMINI_API_KEY
 docker compose up --build
 ```
 
+If port 18420 or 3000 is taken, pick others: `FRONTEND_PORT=18421 BACKEND_PORT=3090 docker compose up`.
+
+**Without Docker for the app code** (restarts on every change, one terminal each):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up postgres redis   # databases only
+cd backend && npm install && npm run dev              # API on http://localhost:3000
+cd backend && npm run worker:dev                      # background jobs
+cd frontend && npm run dev                            # UI on http://localhost:18420
+```
+
 **Endpoints & UIs:**
-- **API Playground (Scalar OpenAPI 3.1):** `http://localhost:3000/docs`
-- **Queue Dashboard (Bull Board):** `http://localhost:3000/admin/queues`
-- **Metrics:** `http://localhost:3000/api/metrics`
-- **Health:** `http://localhost:3000/health`
+- **Web UI:** `http://localhost:18420/` (ask questions, see which layer answered, manage documents and cache)
+- **Admin (add and delete documents):** `http://localhost:18420/#/admin`
+- **Background jobs:** `http://localhost:18420/#/jobs`
+- **Animated architecture:** `http://localhost:18420/#/architecture`
+- **Engineering decisions:** `http://localhost:18420/#/engineering`
+- **Metrics:** `http://localhost:18420/api/metrics`
+- **Health:** `http://localhost:18420/health`
 
 **Tests & Benchmark:**
 ```bash
-npm test
-# Temporarily raise RATE_LIMIT_MAX_REQUESTS=5000 in .env before benchmarking 1,000 queries:
+(cd frontend && npm test)
+cd backend && npm install && npm test
+# Temporarily raise RATE_LIMIT_MAX_REQUESTS=5000 in backend/.env before benchmarking 1,000 queries:
 npm run benchmark
 ```
 
@@ -68,12 +90,13 @@ npm run benchmark
 | `GET` | `/health` | Service health check |
 | `POST` | `/api/chat` | Cache check (`EXACT` → `SEMANTIC`) → RAG retrieval → Gemini completion |
 | `POST` | `/api/documents` | Chunk & queue document for async embedding (`202`) |
+| `GET` | `/api/documents` | List documents in every namespace, with status (`ready`, `reading`, `failed`) |
 | `DELETE` | `/api/documents/:id` | Delete document chunks & queue namespace cache invalidation |
 | `GET` | `/api/metrics` | Hit rates, RAG usage, latency averages, and estimated token savings |
 | `POST` | `/admin/batch-import` | Bulk-seed Q&A pairs via BullMQ (`202`) |
 | `PUT` | `/admin/invalidate` | Bump `kb_version` and purge namespace cache in Redis + pgvector |
-| `GET` | `/admin/queues` | Bull Board UI |
-| `GET` | `/docs` | Scalar interactive API docs |
+| `GET` | `/admin/jobs` | Queue counts and the 20 most recent jobs |
+| `POST` | `/admin/jobs/:queue/:id/retry` | Run a failed job again |
 
 ### Chat Response Headers
 
@@ -102,7 +125,7 @@ Node.js · Express · PostgreSQL (pgvector) · Redis · BullMQ · Gemini · Dock
 • Implemented namespace-scoped kb_version invalidation, Redis SET NX EX single-flight stampede
   locking, Zod request validation (422), Redis Lua sliding-window rate limiting (429), and
   fail-open Redis outage bypass with exponential-backoff LLM retries.
-• Documented all endpoints with OpenAPI 3.1 + Scalar (/docs) and exposed BullMQ observability
-  via Bull Board (/admin/queues) and Redis-backed /api/metrics.
+• Built a web UI with an animated architecture walkthrough, a BullMQ jobs view with retry,
+  and live cache metrics from Redis-backed /api/metrics.
 ```
 

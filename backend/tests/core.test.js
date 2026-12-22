@@ -1,7 +1,6 @@
 // tests/core.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { hashQuery } from '../src/utils/hashQuery.js';
 import { createRateLimiter } from '../src/middleware/rateLimiter.js';
 import { DEFAULT_LLM_MODEL } from '../src/config/constants.js';
@@ -104,22 +103,6 @@ test('rateLimiter fails open when Redis throws', async () => {
   let nextCalled = false;
   await limiter({ ip: '10.0.0.2' }, mockRes(), () => { nextCalled = true; });
   assert.equal(nextCalled, true);
-});
-
-test('openapi.json is valid OpenAPI 3.1 with core endpoints', () => {
-  const spec = JSON.parse(readFileSync(new URL('../src/docs/openapi.json', import.meta.url), 'utf8'));
-  assert.equal(spec.openapi, '3.1.0');
-  for (const path of [
-    '/health',
-    '/api/chat',
-    '/api/documents',
-    '/api/documents/{id}',
-    '/api/metrics',
-    '/admin/batch-import',
-    '/admin/invalidate',
-  ]) {
-    assert.ok(spec.paths[path], `missing path: ${path}`);
-  }
 });
 
 test('DEFAULT_LLM_MODEL defaults to gemini-3.5-flash-lite', () => {

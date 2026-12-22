@@ -87,6 +87,30 @@ export async function documentExists(documentId) {
   return rows.length > 0;
 }
 
+export const DOCUMENT_LIST_LIMIT = 200;
+
+/**
+ * List logical documents across all namespaces, newest first.
+ * The id falls back to the row id exactly as deleteByDocumentId() does.
+ *
+ * @returns {Promise<Array<{id: string, source: string, namespace: string, passages: number, addedAt: Date}>>}
+ */
+export async function listDocuments() {
+  const { rows } = await pool.query(
+    `SELECT COALESCE(metadata->>'documentId', id::text) AS id,
+            MIN(source) AS source,
+            namespace,
+            COUNT(*)::int AS passages,
+            MIN(created_at) AS "addedAt"
+     FROM documents
+     GROUP BY 1, namespace
+     ORDER BY "addedAt" DESC
+     LIMIT $1`,
+    [DOCUMENT_LIST_LIMIT]
+  );
+  return rows;
+}
+
 /**
  * Delete all chunks belonging to a logical `documentId` (or matching a single chunk row `id`).
  * Returns the affected namespace so callers can trigger cache invalidation.

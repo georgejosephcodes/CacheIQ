@@ -10,9 +10,7 @@ services:
       POSTGRES_PASSWORD: cacheiq
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql
-    ports:
-      - "5432:5432"
+      - ./backend/sql/init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cacheiq"]
       interval: 5s
@@ -26,39 +24,50 @@ services:
     # allkeys-lru: evict least-recently-used keys when memory full
     # (safe for cache; BullMQ jobs use noeviction — split Redis if needed in prod)
     command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
-    ports:
-      - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
 
-  app:
+  backend:
     build:
-      context: .
+      context: ./backend
       dockerfile: Dockerfile
-    container_name: cacheiq_app
+    container_name: cacheiq_backend
     restart: unless-stopped
-    env_file: .env
+    env_file: ./backend/.env
     environment:
       DATABASE_URL: postgres://cacheiq:cacheiq@postgres:5432/cacheiq
       REDIS_URL: redis://redis:6379
+      TRUST_PROXY: uniquelocal # the frontend container
     ports:
-      - "3000:3000"
+      - "127.0.0.1:${BACKEND_PORT:-3000}:3000" # this machine only; everyone else comes through the frontend
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
 
+  frontend:
+    build:
+      context: ./frontend
+    container_name: cacheiq_frontend
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:3000
+    ports:
+      - "${FRONTEND_PORT:-18420}:18420"
+    depends_on:
+      - backend
+
   worker:
     build:
-      context: .
+      context: ./backend
       dockerfile: Dockerfile.worker
     container_name: cacheiq_worker
     restart: unless-stopped
-    env_file: .env
+    env_file: ./backend/.env
     environment:
       DATABASE_URL: postgres://cacheiq:cacheiq@postgres:5432/cacheiq
       REDIS_URL: redis://redis:6379

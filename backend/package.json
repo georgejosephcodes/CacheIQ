@@ -13,8 +13,6 @@
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {
-    "@bull-board/api": "^6.6.4",
-    "@bull-board/express": "^6.6.4",
     "@langchain/core": "^0.3.44",
     "@langchain/google-genai": "^0.2.0",
     "@langchain/textsplitters": "^0.1.0",
