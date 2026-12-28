@@ -15,7 +15,8 @@ import { deleteCacheByNamespace } from '../services/vectorStore.js';
 const router = Router();
 
 router.post('/batch-import', validate(batchImportSchema), async (req, res) => {
-  const { namespace, model, pairs } = req.body;
+  const { model, pairs } = req.body;
+  const namespace = req.userId ?? req.body.namespace;
 
   try {
     const job = await batchEmbedQueue.add('batch-embed', { namespace, model, pairs });
@@ -32,7 +33,7 @@ router.post('/batch-import', validate(batchImportSchema), async (req, res) => {
 });
 
 router.put('/invalidate', validate(invalidateSchema), async (req, res) => {
-  const { namespace } = req.body;
+  const namespace = req.userId ?? req.body.namespace;
 
   try {
     await bumpKbVersion(namespace);
@@ -52,9 +53,9 @@ router.put('/invalidate', validate(invalidateSchema), async (req, res) => {
   }
 });
 
-router.get('/jobs', async (_req, res) => {
+router.get('/jobs', async (req, res) => {
   try {
-    return res.json(await listJobs(allQueues));
+    return res.json(await listJobs(allQueues, req.userId ?? null));
   } catch (err) {
     console.error('[admin] jobs failed:', err.message);
     return res.status(500).json({ error: 'Failed to read jobs.', detail: err.message });
@@ -63,7 +64,7 @@ router.get('/jobs', async (_req, res) => {
 
 router.post('/jobs/:queue/:id/retry', async (req, res) => {
   try {
-    const result = await retryJob(allQueues, req.params.queue, req.params.id);
+    const result = await retryJob(allQueues, req.params.queue, req.params.id, req.userId ?? null);
     if (result === 'not_found') return res.status(404).json({ error: 'Job not found.' });
     if (result === 'not_failed') return res.status(409).json({ error: 'Only a failed job can run again.' });
     return res.json({ id: req.params.id, status: 'retried' });

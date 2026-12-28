@@ -95,40 +95,74 @@ export const DOCUMENT_LIST_LIMIT = 200;
  *
  * @returns {Promise<Array<{id: string, source: string, namespace: string, passages: number, addedAt: Date}>>}
  */
-export async function listDocuments() {
-  const { rows } = await pool.query(
-    `SELECT COALESCE(metadata->>'documentId', id::text) AS id,
-            MIN(source) AS source,
-            namespace,
-            COUNT(*)::int AS passages,
-            MIN(created_at) AS "addedAt"
-     FROM documents
-     GROUP BY 1, namespace
-     ORDER BY "addedAt" DESC
-     LIMIT $1`,
-    [DOCUMENT_LIST_LIMIT]
-  );
+export async function listDocuments(namespace = null) {
+  const { rows } = namespace
+    ? await pool.query(
+      `SELECT COALESCE(metadata->>'documentId', id::text) AS id,
+              MIN(source) AS source,
+              namespace,
+              COUNT(*)::int AS passages,
+              MIN(created_at) AS "addedAt"
+       FROM documents
+       WHERE namespace = $1
+       GROUP BY 1, namespace
+       ORDER BY "addedAt" DESC
+       LIMIT $2`,
+      [namespace, DOCUMENT_LIST_LIMIT]
+    )
+    : await pool.query(
+      `SELECT COALESCE(metadata->>'documentId', id::text) AS id,
+              MIN(source) AS source,
+              namespace,
+              COUNT(*)::int AS passages,
+              MIN(created_at) AS "addedAt"
+       FROM documents
+       GROUP BY 1, namespace
+       ORDER BY "addedAt" DESC
+       LIMIT $1`,
+      [DOCUMENT_LIST_LIMIT]
+    );
   return rows;
 }
 
 /**
  * Delete all chunks belonging to a logical `documentId` (or matching a single chunk row `id`).
- * Returns the affected namespace so callers can trigger cache invalidation.
+ * When `namespace` is provided, only deletes chunks owned by that namespace.
  *
  * @param {string} id - Logical documentId or chunk UUID
+ * @param {string|null} [namespace=null]
  * @returns {Promise<{deletedCount: number, namespace: string|null}>}
  */
-export async function deleteByDocumentId(id) {
-  const { rows } = await pool.query(
-    `DELETE FROM documents
-     WHERE metadata->>'documentId' = $1 OR id::text = $1
-     RETURNING namespace`,
-    [id]
-  );
+export async function deleteByDocumentId(id, namespace = null) {
+  const { rows } = namespace
+    ? await pool.query(
+      `DELETE FROM documents
+       WHERE (metadata->>'documentId' = $1 OR id::text = $1)
+         AND namespace = $2
+       RETURNING namespace`,
+      [id, namespace]
+    )
+    : await pool.query(
+      `DELETE FROM documents
+       WHERE metadata->>'documentId' = $1 OR id::text = $1
+       RETURNING namespace`,
+      [id]
+    );
 
   return {
     deletedCount: rows.length,
     namespace: rows[0]?.namespace ?? null,
   };
+}
+
+/**
+ * Delete all document chunks belonging to a namespace (used by Clerk user.deleted webhook).
+ *
+ * @param {string} namespace
+ * @returns {Promise<number>}
+ */
+export async function deleteDocumentsByNamespace(namespace) {
+  const result = await pool.query('DELETE FROM documents WHERE namespace = $1', [namespace]);
+  return result.rowCount ?? 0;
 }
 

@@ -33,7 +33,8 @@ async function extractDocumentText({ content, contentType }) {
 }
 
 router.post('/', validate(documentSchema), async (req, res) => {
-  const { namespace, source, content, contentType, metadata } = req.body;
+  const { source, content, contentType, metadata } = req.body;
+  const namespace = req.userId ?? req.body.namespace;
 
   try {
     const rawText = await extractDocumentText({ content, contentType });
@@ -68,14 +69,16 @@ router.post('/', validate(documentSchema), async (req, res) => {
   }
 });
 
-router.get('/', async (_req, res) => {
+router.get('/', async (req, res) => {
+  const namespace = req.userId ?? null;
   try {
     const [stored, pending, failed] = await Promise.all([
-      listDocuments(),
-      embedDocumentQueue.getJobs(['active', 'waiting', 'delayed'], 0, 49),
-      embedDocumentQueue.getJobs(['failed'], 0, 49),
+      listDocuments(namespace),
+      embedDocumentQueue.getJobs(['active', 'waiting', 'delayed'], 0, 199),
+      embedDocumentQueue.getJobs(['failed'], 0, 199),
     ]);
-    return res.json({ documents: mergeDocuments(stored, pending, failed) });
+    const own = (list) => (namespace ? list.filter((j) => j?.data?.namespace === namespace) : list);
+    return res.json({ documents: mergeDocuments(stored, own(pending), own(failed)) });
   } catch (err) {
     console.error('[documents] List error:', err.message);
     return res.status(500).json({ error: 'Failed to list documents.', detail: err.message });
@@ -84,14 +87,16 @@ router.get('/', async (_req, res) => {
 
 router.delete('/:id', async (req, res) => {
   const { id } = req.params;
+  const ownerNamespace = req.userId ?? null;
 
   try {
-    const { deletedCount, namespace } = await deleteByDocumentId(id);
+    const { deletedCount, namespace } = await deleteByDocumentId(id, ownerNamespace);
 
     // The upload job shares the document's id. Left behind, a failed one could be retried
     // and bring a deleted document back.
     const job = await embedDocumentQueue.getJob(id);
-    const unfinished = job && !(await job.isCompleted());
+    const ownsJob = job && (!ownerNamespace || job.data?.namespace === ownerNamespace);
+    const unfinished = ownsJob && !(await job.isCompleted());
     if (unfinished && deletedCount === 0 && (await job.isActive())) {
       return res.status(409).json({ error: 'This document is being read right now. Try again in a moment.' });
     }

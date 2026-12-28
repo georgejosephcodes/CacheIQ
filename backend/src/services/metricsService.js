@@ -102,7 +102,7 @@ export async function recordRagRetrieval(chunksUsed = 0) {
 /**
  * Aggregate metrics across Redis counters and PostgreSQL hit_count stats.
  */
-export async function getMetrics() {
+export async function getMetrics(namespace = null) {
   const orderedKeys = [
     KEYS.EXACT_HITS,
     KEYS.SEMANTIC_HITS,
@@ -143,13 +143,22 @@ export async function getMetrics() {
 
   let topQueriesByHit = [];
   try {
-    const { rows } = await pool.query(
-      `SELECT query_text, namespace, hit_count
-       FROM cache_entries
-       WHERE hit_count > 0
-       ORDER BY hit_count DESC
-       LIMIT 5`
-    );
+    const { rows } = namespace
+      ? await pool.query(
+        `SELECT query_text, namespace, hit_count
+         FROM cache_entries
+         WHERE hit_count > 0 AND namespace = $1
+         ORDER BY hit_count DESC
+         LIMIT 5`,
+        [namespace]
+      )
+      : await pool.query(
+        `SELECT query_text, namespace, hit_count
+         FROM cache_entries
+         WHERE hit_count > 0
+         ORDER BY hit_count DESC
+         LIMIT 5`
+      );
     topQueriesByHit = rows.map((r) => ({
       query: r.query_text,
       namespace: r.namespace,

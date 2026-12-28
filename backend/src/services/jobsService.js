@@ -21,16 +21,28 @@ function describe(job, queue, state) {
   };
 }
 
-export async function listJobs(queues) {
+export async function listJobs(queues, namespace = null) {
+  const scanLimit = namespace ? 200 : RECENT_LIMIT;
   const perQueue = await Promise.all(queues.map(async (queue) => {
-    const [counts, ...lists] = await Promise.all([
-      queue.getJobCounts(...STATES),
-      ...STATES.map((state) => queue.getJobs([state], 0, RECENT_LIMIT - 1)),
+    const [globalCounts, ...lists] = await Promise.all([
+      namespace ? Promise.resolve(null) : queue.getJobCounts(...STATES),
+      ...STATES.map((state) => queue.getJobs([state], 0, scanLimit - 1)),
     ]);
+
+    const scopedCounts = Object.fromEntries(STATES.map((s) => [s, 0]));
     // BullMQ returns undefined for a job removed between listing and reading it.
-    const jobs = lists.flatMap((list, i) =>
-      list.filter(Boolean).map((job) => describe(job, queue.name, STATES[i])));
-    return { name: queue.name, counts, jobs };
+    const jobs = lists.flatMap((list, i) => {
+      const state = STATES[i];
+      const matched = list.filter(Boolean).filter((job) => !namespace || job.data?.namespace === namespace);
+      scopedCounts[state] = matched.length;
+      return matched.map((job) => describe(job, queue.name, state));
+    });
+
+    return {
+      name: queue.name,
+      counts: namespace ? scopedCounts : globalCounts,
+      jobs,
+    };
   }));
 
   return {
@@ -40,9 +52,10 @@ export async function listJobs(queues) {
 }
 
 /** Returns 'retried', 'not_found' or 'not_failed'. */
-export async function retryJob(queues, queueName, id) {
+export async function retryJob(queues, queueName, id, namespace = null) {
   const job = await queues.find((q) => q.name === queueName)?.getJob(id);
   if (!job) return 'not_found';
+  if (namespace && job.data?.namespace !== namespace) return 'not_found';
   if (!(await job.isFailed())) return 'not_failed';
   await job.retry();
   return 'retried';

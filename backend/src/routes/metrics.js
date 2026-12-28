@@ -6,9 +6,9 @@ import { getMetrics } from '../services/metricsService.js';
 
 const router = Router();
 
-router.get('/', async (_req, res) => {
+router.get('/', async (req, res) => {
   try {
-    const metrics = await getMetrics();
+    const metrics = await getMetrics(req.userId ?? null);
     return res.json(metrics);
   } catch (err) {
     console.error('[metrics] Failed to read metrics:', err.message);

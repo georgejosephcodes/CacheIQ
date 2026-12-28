@@ -33,7 +33,7 @@ export async function searchSimilar(
   embedding,
   namespace,
   threshold = SIMILARITY_THRESHOLD,
-  { model = null, kbVersion = null } = {}
+  { model = null, kbVersion = null, docScope = null } = {}
 ) {
   const vectorStr = toPgVector(embedding);
 
@@ -51,10 +51,11 @@ export async function searchSimilar(
        AND (expires_at IS NULL OR expires_at > NOW())
        AND ($4::text IS NULL OR model = $4)
        AND ($5::int IS NULL OR kb_version = $5)
+       AND doc_scope IS NOT DISTINCT FROM $6
        AND 1 - (embedding <=> $1::vector) >= $3
      ORDER BY embedding <=> $1::vector ASC
      LIMIT 1`,
-    [vectorStr, namespace, threshold, model, kbVersion]
+    [vectorStr, namespace, threshold, model, kbVersion, docScope]
   );
 
   if (rows.length === 0) {
@@ -102,6 +103,7 @@ export async function insertCacheEntry({
   response,
   model = DEFAULT_LLM_MODEL,
   kbVersion = 1,
+  docScope = null,
   tokensUsed = 0,
   ttlSeconds = CACHE_TTL_SECONDS,
 }) {
@@ -110,12 +112,12 @@ export async function insertCacheEntry({
 
   const { rows } = await pool.query(
     `INSERT INTO cache_entries
-       (namespace, query_text, query_hash, embedding, response, model, kb_version, tokens_used, expires_at)
+       (namespace, query_text, query_hash, embedding, response, model, kb_version, doc_scope, tokens_used, expires_at)
      VALUES
-       ($1, $2, $3, $4::vector, $5, $6, $7, $8,
-        CASE WHEN $9::int IS NOT NULL THEN NOW() + ($9 * INTERVAL '1 second') ELSE NULL END)
+       ($1, $2, $3, $4::vector, $5, $6, $7, $8, $9,
+        CASE WHEN $10::int IS NOT NULL THEN NOW() + ($10 * INTERVAL '1 second') ELSE NULL END)
      RETURNING id`,
-    [namespace, queryText, queryHash, vectorStr, response, model, kbVersion, tokensUsed, ttl]
+    [namespace, queryText, queryHash, vectorStr, response, model, kbVersion, docScope, tokensUsed, ttl]
   );
 
   return rows[0].id;

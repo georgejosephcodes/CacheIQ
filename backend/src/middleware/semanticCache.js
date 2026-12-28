@@ -79,10 +79,16 @@ export async function semanticCache(req, res, next) {
     return next();
   }
 
-  // Include model in exact-match hash; scope Redis keys by kbVersion for O(1) stale-cache invalidation
+  // Include model + normalized doc selection in cache keys so different doc subsets never collide.
+  const documentIds = Array.isArray(req.body?.documentIds) && req.body.documentIds.length > 0
+    ? [...new Set(req.body.documentIds)].sort()
+    : null;
+  const docScope = documentIds ? hashQuery(documentIds.join(',')).slice(0, 16) : null;
   const queryHash = hashQuery(`${model}:${userQuery}`);
   const kbVersion = await getKbVersion(namespace);
-  const cacheKeyHash = `v${kbVersion ?? 1}:${queryHash}`;
+  const cacheKeyHash = docScope
+    ? `v${kbVersion ?? 1}:d${docScope}:${queryHash}`
+    : `v${kbVersion ?? 1}:${queryHash}`;
 
   // ── Layer 1: Redis Exact-Match (BEFORE embedding) ──────────────────────
   const exactHit = await getExactMatch(namespace, cacheKeyHash);
@@ -128,6 +134,7 @@ export async function semanticCache(req, res, next) {
     const semanticHit = await searchSimilar(embedding, namespace, SIMILARITY_THRESHOLD, {
       model,
       kbVersion,
+      docScope,
     });
 
     if (semanticHit) {
@@ -167,6 +174,8 @@ export async function semanticCache(req, res, next) {
     queryHash,
     embedding,
     model,
+    documentIds,
+    docScope,
     startTime,
   };
 
@@ -199,6 +208,7 @@ export async function semanticCache(req, res, next) {
             response: responseText,
             model,
             kbVersion: kbVersion ?? 1,
+            docScope,
             tokensUsed,
           })
         );

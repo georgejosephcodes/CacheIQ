@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS cache_entries (
   embedding   VECTOR(384),
   response    TEXT        NOT NULL,
   model       TEXT,
+  doc_scope   TEXT,
   kb_version  INT         NOT NULL DEFAULT 1,
   tokens_used INT,
   hit_count   INT         NOT NULL DEFAULT 0,
