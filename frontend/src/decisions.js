@@ -97,9 +97,11 @@ export const DECISIONS = [
 ];
 
 export const LIMITS = [
-  ['No sign-in yet', 'Anyone who can open the app can use it, clear the cache and open the Admin page. Clerk is planned.'],
+  ['Per-user isolation via Clerk userId', 'Every signed-in user gets an automatic namespace derived from their verified Clerk userId on the backend, isolating documents, cache entries, invalidation, and jobs.'],
+  ['Global Redis metrics counters', 'In GET /api/metrics, topQueriesByHit is filtered to your account, while the aggregate hit/miss/latency counters in Redis are still global across all users.'],
   ['The benchmark is friendly', 'It repeats ten topics, so 98.5% came from the cache. A smaller run of 59 mixed questions from an empty cache reached 74.6%.'],
   ['Cache and jobs share one Redis', 'If Redis fills up, it may drop waiting jobs along with old answers. Production should use two.'],
   ['Expired answers are not cleaned up', 'They are never used again, but they stay in PostgreSQL until their namespace is cleared.'],
-  ['Cost saved is a rough estimate', 'It uses one fixed price per token, not the current Gemini price.'],
+  ['Cost saved is a rough estimate', 'It uses one fixed price per token ($0.30 / 1M blended), not live Gemini billing data.'],
+  ['Hit latency is blended', 'GET /api/metrics averages exact and semantic hit latency together rather than reporting separate live percentiles.'],
 ];
