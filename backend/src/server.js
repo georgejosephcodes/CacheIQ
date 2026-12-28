@@ -29,10 +29,23 @@ if (TRUST_PROXY) app.set('trust proxy', /^\d+$/.test(TRUST_PROXY) ? Number(TRUST
 app.disable('x-powered-by');
 const corsOrigins = (process.env.CLIENT_ORIGINS ?? '')
   .split(',')
-  .map((s) => s.trim())
+  .map((s) => s.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 if (corsOrigins.length > 0) {
-  app.use(cors({ origin: corsOrigins, credentials: true }));
+  app.use(cors({
+    origin: corsOrigins,
+    credentials: true,
+    exposedHeaders: [
+      'X-Cache',
+      'X-Cache-Layer',
+      'X-Similarity-Score',
+      'X-RAG-Chunks-Used',
+      'X-Latency-Ms',
+      'X-RateLimit-Limit',
+      'X-RateLimit-Remaining',
+      'Retry-After',
+    ],
+  }));
 }
 
 // Clerk webhook must receive the exact raw JSON body for Svix HMAC verification.
@@ -76,6 +89,24 @@ if (!process.env.CLERK_SECRET_KEY || !process.env.CLERK_PUBLISHABLE_KEY) {
   console.warn('[server] Warning: CLERK_PUBLISHABLE_KEY or CLERK_SECRET_KEY is not set; protected routes will reject requests.');
 }
 
+// Optional in-process BullMQ workers (useful for single-service / free-tier deploys).
+// Leave unset when running the dedicated `npm run worker` service.
+let closeWorkers = null;
+if (process.env.RUN_WORKER === 'true') {
+  const [{ closeDocumentWorkers }, { closeCacheWarmWorker }, { closeBatchEmbedWorker }] =
+    await Promise.all([
+      import('./workers/documentWorker.js'),
+      import('./workers/cacheWarmWorker.js'),
+      import('./workers/batchEmbedWorker.js'),
+    ]);
+  closeWorkers = () => Promise.allSettled([
+    closeDocumentWorkers(),
+    closeCacheWarmWorker(),
+    closeBatchEmbedWorker(),
+  ]);
+  console.log('[server] RUN_WORKER=true — BullMQ workers started in-process.');
+}
+
 const server = app.listen(PORT, () => {
   console.log(`[server] CacheIQ running on http://localhost:${PORT}`);
   console.log(`[server] Health: http://localhost:${PORT}/health`);
@@ -86,7 +117,11 @@ const server = app.listen(PORT, () => {
 async function shutdown(signal) {
   console.log(`[server] ${signal} received, shutting down...`);
   server.close(async () => {
-    await Promise.allSettled([closeQueues(), pool.end()]);
+    await Promise.allSettled([
+      closeWorkers?.(),
+      closeQueues(),
+      pool.end(),
+    ]);
     redis.disconnect();
     process.exit(0);
   });

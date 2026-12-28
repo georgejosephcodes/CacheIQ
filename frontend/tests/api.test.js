@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   api,
   explainStatus,
+  resolveApiUrl,
   setRateLimitListener,
   setTokenProvider,
   setUnauthorizedListener,
@@ -92,5 +93,12 @@ test('api attaches Clerk Bearer token unless skipAuth is set', async (t) => {
   await api('/api/metrics');
   await api('/health', { skipAuth: true });
   assert.deepEqual(seenAuth, ['Bearer clerk_jwt_abc', null]);
+});
+
+test('resolveApiUrl prefixes relative paths only when a base URL is set', () => {
+  assert.equal(resolveApiUrl('/api/chat', ''), '/api/chat');
+  assert.equal(resolveApiUrl('/api/chat', 'https://cacheiq-api.onrender.com'), 'https://cacheiq-api.onrender.com/api/chat');
+  assert.equal(resolveApiUrl('/api/chat', 'https://cacheiq-api.onrender.com///'), 'https://cacheiq-api.onrender.com/api/chat');
+  assert.equal(resolveApiUrl('https://other.example/x', 'https://cacheiq-api.onrender.com'), 'https://other.example/x');
 });
 

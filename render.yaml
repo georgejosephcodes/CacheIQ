@@ -1,0 +1,78 @@
+# Render Blueprint for CacheIQ backend (API + Worker + Postgres + Key Value).
+# After creating the database, run backend/sql/init.sql once against DATABASE_URL
+# so pgvector and the required tables exist before traffic arrives.
+#
+# Free-tier note: Render Background Workers require a paid plan.
+# To run on a single free web service instead, remove `cacheiq-worker` below
+# and set RUN_WORKER: "true" on `cacheiq-api` (be aware of 512 MB RAM limits
+# with @xenova/transformers).
+
+services:
+  - type: web
+    name: cacheiq-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cacheiq-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: cacheiq-redis
+          property: connectionString
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: CLERK_PUBLISHABLE_KEY
+        sync: false
+      - key: CLERK_SECRET_KEY
+        sync: false
+      - key: CLERK_WEBHOOK_SECRET
+        sync: false
+      # Comma-separated Vercel origins (no trailing slash), e.g. https://cacheiq.vercel.app
+      - key: CLIENT_ORIGINS
+        sync: false
+
+  - type: worker
+    name: cacheiq-worker
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm run worker
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cacheiq-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: cacheiq-redis
+          property: connectionString
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+
+  - type: keyvalue
+    name: cacheiq-redis
+    maxmemoryPolicy: noeviction # required so BullMQ jobs are never evicted
+    ipAllowList: [] # internal Render network access only
+
+databases:
+  - name: cacheiq-db
+    databaseName: cacheiq
+    user: cacheiq
+

@@ -8,7 +8,7 @@ import { clerkMiddleware, getAuth } from '@clerk/express';
 const isProd = process.env.NODE_ENV === 'production';
 const clientOrigins = (process.env.CLIENT_ORIGINS ?? '')
   .split(',')
-  .map((s) => s.trim())
+  .map((s) => s.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
 // In production, restrict tokens to configured site origins when CLIENT_ORIGINS is set.

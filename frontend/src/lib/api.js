@@ -2,6 +2,15 @@
 // AbortController cancellation, reports rate-limit headers, and handles 401s.
 
 const DEFAULT_TIMEOUT_MS = 60_000;
+const API_BASE_URL = (
+  typeof import.meta !== 'undefined' ? (import.meta.env?.VITE_API_BASE_URL ?? '') : ''
+).trim().replace(/\/+$/, '');
+
+export function resolveApiUrl(path, baseUrl = API_BASE_URL) {
+  const base = String(baseUrl ?? '').trim().replace(/\/+$/, '');
+  if (!base || !String(path).startsWith('/')) return path;
+  return `${base}${path}`;
+}
 
 let tokenProvider = null;
 let rateLimitListener = null;
@@ -110,7 +119,7 @@ export async function api(path, {
 
   let res;
   try {
-    res = await fetch(path, {
+    res = await fetch(resolveApiUrl(path), {
       method,
       credentials: 'same-origin',
       headers: Object.keys(headers).length > 0 ? headers : undefined,
