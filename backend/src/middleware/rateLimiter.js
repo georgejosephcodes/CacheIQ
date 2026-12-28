@@ -39,11 +39,12 @@ export function createRateLimiter({
   max = RATE_LIMIT_MAX_REQUESTS,
   windowMs = RATE_LIMIT_WINDOW_MS,
   client = null,
+  prefix = REDIS_RATE_LIMIT_PREFIX,
   nowFn = Date.now,
 } = {}) {
   return async (req, res, next) => {
     const ip = req.ip || req.socket?.remoteAddress || 'unknown';
-    const key = `${REDIS_RATE_LIMIT_PREFIX}:${ip}`;
+    const key = `${prefix}:${ip}`;
     const now = nowFn();
     const windowStart = now - windowMs;
     const member = `${now}:${randomUUID()}`;
@@ -84,3 +85,16 @@ export function createRateLimiter({
 }
 
 export const rateLimiter = createRateLimiter();
+
+// Separate generous bucket for read-only dashboard/status GETs so refreshing the UI
+// or polling status never drains the 60 req/min chat/mutation quota.
+export const readRateLimiter = createRateLimiter({
+  max: Math.max(RATE_LIMIT_MAX_REQUESTS * 5, 300),
+  prefix: `${REDIS_RATE_LIMIT_PREFIX}:read`,
+});
+
+export function apiRateLimiter(req, res, next) {
+  return req.method === 'GET' || req.method === 'HEAD'
+    ? readRateLimiter(req, res, next)
+    : rateLimiter(req, res, next);
+}

@@ -8,7 +8,10 @@ import cors from 'cors';
 import chatRouter from './routes/chat.js';
 import documentsRouter from './routes/documents.js';
 import metricsRouter from './routes/metrics.js';
-import { rateLimiter } from './middleware/rateLimiter.js';
+import webhooksRouter from './routes/webhooks.js';
+import { apiRateLimiter } from './middleware/rateLimiter.js';
+import { requireAuth } from './middleware/requireAuth.js';
+import { embedText } from './services/embeddings.js';
 import adminRouter from './routes/admin.js';
 import pool from './config/db.js';
 import redis from './config/redis.js';
@@ -18,17 +21,30 @@ const app = express();
 const PORT = process.env.PORT ?? 3000;
 
 // Only set this behind a proxy you control: it makes X-Forwarded-For decide req.ip.
-if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY);
+// Express reads a number as a count of proxies, and text as addresses.
+const { TRUST_PROXY } = process.env;
+if (TRUST_PROXY) app.set('trust proxy', /^\d+$/.test(TRUST_PROXY) ? Number(TRUST_PROXY) : TRUST_PROXY);
 
 // ── Middleware ────────────────────────────────
-app.use(cors());
+app.disable('x-powered-by');
+const corsOrigins = (process.env.CLIENT_ORIGINS ?? '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+if (corsOrigins.length > 0) {
+  app.use(cors({ origin: corsOrigins, credentials: true }));
+}
+
+// Clerk webhook must receive the exact raw JSON body for Svix HMAC verification.
+app.use('/api/webhooks', express.raw({ type: 'application/json', limit: '1mb' }), webhooksRouter);
+
 app.use(express.json({ limit: '10mb' }));
 
 // ── Health check ──────────────────────────────
 app.get('/health', (_req, res) => res.json({ status: 'ok', ts: new Date().toISOString() }));
 
 // ── Routes ────────────────────────────────────
-app.use('/api', rateLimiter);
+app.use('/api', apiRateLimiter, requireAuth);
 
 // Phase 1: plain chat
 app.use('/api/chat', chatRouter);
@@ -40,7 +56,7 @@ app.use('/api/documents', documentsRouter);
 app.use('/api/metrics', metricsRouter);
 
 // Phase 6+: admin
-app.use('/admin', rateLimiter, adminRouter);
+app.use('/admin', apiRateLimiter, requireAuth, adminRouter);
 
 // ── 404 handler ───────────────────────────────
 app.use((_req, res) => res.status(404).json({ error: 'Not found.' }));
@@ -55,9 +71,16 @@ app.use((err, _req, res, _next) => {
 });
 
 // ── Start ─────────────────────────────────────
+await pool.query('ALTER TABLE cache_entries ADD COLUMN IF NOT EXISTS doc_scope TEXT');
+if (!process.env.CLERK_SECRET_KEY || !process.env.CLERK_PUBLISHABLE_KEY) {
+  console.warn('[server] Warning: CLERK_PUBLISHABLE_KEY or CLERK_SECRET_KEY is not set; protected routes will reject requests.');
+}
+
 const server = app.listen(PORT, () => {
   console.log(`[server] CacheIQ running on http://localhost:${PORT}`);
   console.log(`[server] Health: http://localhost:${PORT}/health`);
+  // Warm MiniLM in the background so the first request skips the ~15s cold start.
+  embedText('warmup').catch((err) => console.warn('[server] Embedding warm-up failed:', err.message));
 });
 
 async function shutdown(signal) {
