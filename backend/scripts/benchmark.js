@@ -4,8 +4,9 @@
 //
 // Usage:
 //   RATE_LIMIT_MAX_REQUESTS=5000 docker compose up -d --build
-//   npm run benchmark
+//   CLERK_BENCHMARK_TOKEN=... npm run benchmark
 
+import 'dotenv/config';
 import { fileURLToPath } from 'url';
 
 const BASE_URL = process.env.BENCHMARK_URL ?? 'http://localhost:3000';
@@ -80,6 +81,14 @@ const TOPIC_GROUPS = [
   ],
 ];
 
+let authHeader = {};
+
+function initAuth() {
+  const token = process.env.CLERK_BENCHMARK_TOKEN;
+  if (!token) throw new Error('Set CLERK_BENCHMARK_TOKEN to a valid Clerk session JWT.');
+  authHeader = { Authorization: `Bearer ${token}` };
+}
+
 export function percentile(sorted, p) {
   if (sorted.length === 0) return 0;
   const idx = Math.ceil((p / 100) * sorted.length) - 1;
@@ -102,7 +111,7 @@ function summarize(values) {
 
 async function waitForDocReady(documentId) {
   for (let i = 0; i < 60; i++) {
-    const res = await fetch(`${BASE_URL}/admin/jobs`);
+    const res = await fetch(`${BASE_URL}/admin/jobs`, { headers: authHeader });
     if (res.ok) {
       const data = await res.json();
       const embedQ = data.queues?.find((q) => q.name === 'embed-document');
@@ -116,7 +125,7 @@ async function sendChat(query) {
   const start = performance.now();
   const res = await fetch(`${BASE_URL}/api/chat`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader },
     body: JSON.stringify({
       namespace: NAMESPACE,
       messages: [{ role: 'user', content: query }],
@@ -136,10 +145,12 @@ async function sendChat(query) {
 async function main() {
   console.log(`[benchmark] Target: ${BASE_URL}, Queries: ${TOTAL_QUERIES}, Namespace: ${NAMESPACE}`);
 
+  initAuth();
+
   // 1. Upload benchmark knowledge-base document
   const docRes = await fetch(`${BASE_URL}/api/documents`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader },
     body: JSON.stringify({
       namespace: NAMESPACE,
       source: 'benchmark-guide.md',
@@ -204,10 +215,10 @@ async function main() {
   // 4. Cleanup benchmark namespace + document
   await fetch(`${BASE_URL}/admin/invalidate`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader },
     body: JSON.stringify({ namespace: NAMESPACE }),
   });
-  await fetch(`${BASE_URL}/api/documents/${documentId}`, { method: 'DELETE' });
+  await fetch(`${BASE_URL}/api/documents/${documentId}`, { method: 'DELETE', headers: authHeader });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

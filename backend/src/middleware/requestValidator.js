@@ -13,17 +13,42 @@ const namespaceField = z
   .regex(/^[a-zA-Z0-9_-]+$/, 'namespace may only contain letters, numbers, underscores, and hyphens')
   .default('default');
 
+const MAX_MESSAGE_CHARS = 8000;
+const ALLOWED_MODELS = new Set([
+  DEFAULT_LLM_MODEL,
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+]);
+
+const modelField = z
+  .string()
+  .trim()
+  .min(1)
+  .default(DEFAULT_LLM_MODEL)
+  .refine((m) => ALLOWED_MODELS.has(m), 'unsupported model');
+
 export const chatSchema = z.object({
   messages: z
     .array(
       z.object({
-        role: z.enum(['system', 'user', 'assistant']),
-        content: z.string().trim().min(1, 'message content cannot be empty'),
+        role: z.enum(['user', 'assistant']),
+        content: z
+          .string()
+          .trim()
+          .min(1, 'message content cannot be empty')
+          .max(MAX_MESSAGE_CHARS, `message content must be <= ${MAX_MESSAGE_CHARS} characters`),
       })
     )
     .min(1, 'messages must contain at least one message'),
   namespace: namespaceField,
-  model: z.string().trim().min(1).default(DEFAULT_LLM_MODEL),
+  model: modelField,
+  documentIds: z
+    .array(z.string().trim().min(1).max(128))
+    .max(50, 'select at most 50 documents')
+    .optional()
+    .transform((ids) => (ids && ids.length > 0 ? [...new Set(ids)].sort() : undefined)),
 });
 
 export const documentSchema = z.object({

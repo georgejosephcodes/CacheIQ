@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { DECISIONS, PROOFS } from '../public/decisions.js';
+import { DECISIONS, PROOFS } from '../src/decisions.js';
 
 const root = new URL('../../', import.meta.url);
 const testsDir = new URL('backend/tests/', root);

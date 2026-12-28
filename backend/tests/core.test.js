@@ -1,6 +1,7 @@
 // tests/core.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { chatSchema } from '../src/middleware/requestValidator.js';
 import { hashQuery } from '../src/utils/hashQuery.js';
 import { createRateLimiter } from '../src/middleware/rateLimiter.js';
 import { DEFAULT_LLM_MODEL } from '../src/config/constants.js';
@@ -179,5 +180,14 @@ test('percentile computes p50, p95, and p99 on sorted latencies', () => {
   assert.equal(percentile(sorted, 95), 95);
   assert.equal(percentile(sorted, 99), 99);
   assert.equal(percentile([], 95), 0);
+});
+
+test('chatSchema normalizes documentIds deterministically', () => {
+  const base = { messages: [{ role: 'user', content: 'hi' }] };
+  assert.deepEqual(
+    chatSchema.parse({ ...base, documentIds: ['b', 'a', 'b'] }).documentIds,
+    ['a', 'b']
+  );
+  assert.equal(chatSchema.parse({ ...base, documentIds: [] }).documentIds, undefined);
 });
 

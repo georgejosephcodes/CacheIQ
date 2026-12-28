@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PLACES, STORIES } from '../public/story.js';
+import { PLACES, STORIES } from '../src/story.js';
 
 test('every story starts and ends with the person, and finds its answer at the furthest place', () => {
   for (const { label, steps } of STORIES) {

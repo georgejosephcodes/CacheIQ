@@ -4,8 +4,21 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "node --check server.js && node --check vite.config.js && node --check src/trace.js && node --check src/story.js && node --check src/decisions.js && node --check src/lib/api.js && node --check src/lib/hooks.js",
+    "prestart": "vite build",
     "start": "node server.js",
-    "dev": "node --watch server.js",
+    "pretest": "vite build",
     "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@clerk/react": "^6.22.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.4.0",
+    "vite": "^8.4.5"
   }
 }

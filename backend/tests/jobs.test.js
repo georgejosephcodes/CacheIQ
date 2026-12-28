@@ -29,11 +29,30 @@ test('listJobs merges queues, newest first, without leaking document text', asyn
 
 test('retryJob only retries failed jobs', async () => {
   let retried = 0;
-  const job = (id, failed) => ({ id, isFailed: async () => failed, retry: async () => { retried++; } });
+  const job = (id, failed, namespace = 'user_a') => ({
+    id,
+    data: { namespace },
+    isFailed: async () => failed,
+    retry: async () => { retried++; },
+  });
   const queues = [fakeQueue('q', { failed: [job('bad', true)], completed: [job('good', false)] })];
-  assert.equal(await retryJob(queues, 'q', 'bad'), 'retried');
-  assert.equal(await retryJob(queues, 'q', 'good'), 'not_failed');
+  assert.equal(await retryJob(queues, 'q', 'bad', 'user_b'), 'not_found');
+  assert.equal(await retryJob(queues, 'q', 'bad', 'user_a'), 'retried');
+  assert.equal(await retryJob(queues, 'q', 'good', 'user_a'), 'not_failed');
   assert.equal(await retryJob(queues, 'q', 'none'), 'not_found');
   assert.equal(await retryJob(queues, 'other', 'bad'), 'not_found');
   assert.equal(retried, 1);
+});
+
+test('listJobs scopes jobs and counts to the requesting user namespace', async () => {
+  const { queues, jobs } = await listJobs([
+    fakeQueue('embed-document', {
+      completed: [
+        { id: 'mine', timestamp: 2, processedOn: 1, finishedOn: 5, data: { source: 'a.md', namespace: 'user_a' } },
+        { id: 'other', timestamp: 3, processedOn: 1, finishedOn: 5, data: { source: 'b.md', namespace: 'user_b' } },
+      ],
+    }),
+  ], 'user_a');
+  assert.equal(queues[0].counts.completed, 1);
+  assert.deepEqual(jobs.map((j) => j.id), ['mine']);
 });

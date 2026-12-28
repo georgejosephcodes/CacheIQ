@@ -25,29 +25,47 @@ export async function retrieveContext(
   queryEmbedding,
   namespace,
   topK = TOP_K_CHUNKS,
-  { minSimilarity = DEFAULT_MIN_SIMILARITY } = {}
+  { minSimilarity = DEFAULT_MIN_SIMILARITY, documentIds = null } = {}
 ) {
   if (!queryEmbedding) {
     return [];
   }
 
   const vectorStr = toPgVector(queryEmbedding);
+  const hasDocFilter = Array.isArray(documentIds) && documentIds.length > 0;
 
-  const { rows } = await pool.query(
-    `SELECT
-       id,
-       content,
-       source,
-       chunk_index,
-       1 - (embedding <=> $1::vector) AS similarity
-     FROM documents
-     WHERE namespace = $2
-       AND embedding IS NOT NULL
-       AND 1 - (embedding <=> $1::vector) >= $4
-     ORDER BY embedding <=> $1::vector ASC
-     LIMIT $3`,
-    [vectorStr, namespace, topK, minSimilarity]
-  );
+  const { rows } = hasDocFilter
+    ? await pool.query(
+      `SELECT
+         id,
+         content,
+         source,
+         chunk_index,
+         1 - (embedding <=> $1::vector) AS similarity
+       FROM documents
+       WHERE namespace = $2
+         AND embedding IS NOT NULL
+         AND 1 - (embedding <=> $1::vector) >= $4
+         AND COALESCE(metadata->>'documentId', id::text) = ANY($5::text[])
+       ORDER BY embedding <=> $1::vector ASC
+       LIMIT $3`,
+      [vectorStr, namespace, topK, minSimilarity, documentIds]
+    )
+    : await pool.query(
+      `SELECT
+         id,
+         content,
+         source,
+         chunk_index,
+         1 - (embedding <=> $1::vector) AS similarity
+       FROM documents
+       WHERE namespace = $2
+         AND embedding IS NOT NULL
+         AND 1 - (embedding <=> $1::vector) >= $4
+       ORDER BY embedding <=> $1::vector ASC
+       LIMIT $3`,
+      [vectorStr, namespace, topK, minSimilarity]
+    );
 
   return rows.map((row) => ({
     id: row.id,
@@ -64,10 +82,11 @@ export async function retrieveContext(
  * @param {string} queryText
  * @param {string} namespace
  * @param {number} [topK=TOP_K_CHUNKS]
+ * @param {object} [options]
  * @returns {Promise<Array<{id: string, content: string, source: string, chunkIndex: number, similarity: number}>>}
  */
-export async function retrieveContextForText(queryText, namespace, topK = TOP_K_CHUNKS) {
+export async function retrieveContextForText(queryText, namespace, topK = TOP_K_CHUNKS, options = {}) {
   const queryEmbedding = await embedText(queryText);
-  return retrieveContext(queryEmbedding, namespace, topK);
+  return retrieveContext(queryEmbedding, namespace, topK, options);
 }
 
