@@ -6,11 +6,18 @@ import 'dotenv/config';
 
 const { Pool } = pg;
 
+const connectionString = process.env.DATABASE_URL ?? '';
+const useSsl =
+  process.env.DATABASE_SSL === 'true' ||
+  /sslmode=require/i.test(connectionString) ||
+  /\.amazonaws\.com/i.test(connectionString);
+
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString,
+  ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
   max: 10,              // max pool size
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000,
+  connectionTimeoutMillis: 10000,
 });
 
 pool.on('error', (err) => {

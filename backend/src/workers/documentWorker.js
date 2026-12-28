@@ -55,7 +55,7 @@ export const documentWorker = new Worker(
   },
   {
     connection: workerConnection,
-    concurrency: 4,
+    concurrency: Number(process.env.WORKER_CONCURRENCY) || 4,
   }
 );
 
