@@ -2,6 +2,7 @@
 // Express entry point.
 
 import 'dotenv/config';
+import { readFile } from 'node:fs/promises';
 import express from 'express';
 import cors from 'cors';
 
@@ -84,6 +85,8 @@ app.use((err, _req, res, _next) => {
 });
 
 // ── Start ─────────────────────────────────────
+const initSql = await readFile(new URL('../sql/init.sql', import.meta.url), 'utf8');
+await pool.query(initSql);
 await pool.query('ALTER TABLE cache_entries ADD COLUMN IF NOT EXISTS doc_scope TEXT');
 if (!process.env.CLERK_SECRET_KEY || !process.env.CLERK_PUBLISHABLE_KEY) {
   console.warn('[server] Warning: CLERK_PUBLISHABLE_KEY or CLERK_SECRET_KEY is not set; protected routes will reject requests.');
